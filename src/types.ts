@@ -1,0 +1,74 @@
+export interface StdioConfig {
+  command: string;
+  args?: string[];
+  env?: Record<string, string>;
+}
+
+export interface RemoteConfig {
+  type?: 'http' | 'sse';
+  url: string;
+  headers?: Record<string, string>;
+}
+
+export type McpConfig = StdioConfig | RemoteConfig;
+
+export interface McpServer {
+  id: string;
+  name: string;
+  enabled: boolean;
+  config: McpConfig;
+}
+
+export type PermissionMode = 'default' | 'acceptEdits' | 'bypassPermissions';
+
+export interface Settings {
+  model: string;
+  cwd: string;
+  permissionMode: PermissionMode;
+  builtins: boolean;
+}
+
+export interface AppState {
+  servers: McpServer[];
+  settings: Settings;
+  claude: { bin: string; version: string | null };
+  home: string;
+}
+
+export interface FoundServer {
+  name: string;
+  config: McpConfig;
+  source: string;
+}
+
+export type Item =
+  | { kind: 'user'; text: string; servers: string[] }
+  | { kind: 'assistant'; text: string }
+  | { kind: 'tool'; id: string; name: string; input: unknown; result?: string; isError?: boolean }
+  | { kind: 'meta'; note?: string; costUsd?: number; ms?: number; turns?: number }
+  | { kind: 'error'; text: string };
+
+export interface Session {
+  id: string;
+  claudeId?: string;
+  title: string;
+  items: Item[];
+  updated: number;
+}
+
+export function isRemote(config: McpConfig): config is RemoteConfig {
+  return typeof (config as RemoteConfig).url === 'string' && !!(config as RemoteConfig).url;
+}
+
+/** One line that tells you which server this is without opening it. */
+export function describe(config: McpConfig): string {
+  if (isRemote(config)) {
+    try {
+      const u = new URL(config.url);
+      return u.host + (u.pathname === '/' ? '' : u.pathname);
+    } catch {
+      return config.url;
+    }
+  }
+  return [config.command, ...(config.args || [])].join(' ');
+}

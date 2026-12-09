@@ -1,0 +1,302 @@
+#!/usr/bin/env node
+// Pane's local backend. No dependencies: serves the built UI, keeps the server
+// registry in ~/.pane/state.json, and runs one `claude -p` process per turn.
+import http from 'node:http';
+import fs from 'node:fs';
+import fsp from 'node:fs/promises';
+import os from 'node:os';
+import path from 'node:path';
+import { spawn, execFile } from 'node:child_process';
+import { fileURLToPath } from 'node:url';
+import { buildArgs, buildMcpConfig, extractServers, isValidName, mapRegistry } from './claude.mjs';
+
+const ROOT = path.dirname(path.dirname(fileURLToPath(import.meta.url)));
+const DIST = path.join(ROOT, 'dist');
+const PORT = Number(process.env.PANE_PORT || 4747);
+const HOST = '127.0.0.1';
+const CLAUDE_BIN = process.env.CLAUDE_BIN || 'claude';
+const DATA_DIR = process.env.PANE_HOME || path.join(os.homedir(), '.pane');
+const STATE_FILE = path.join(DATA_DIR, 'state.json');
+
+const DEFAULT_STATE = {
+  servers: [],
+  settings: { model: '', cwd: os.homedir(), permissionMode: 'default', builtins: true },
+};
+
+async function readState() {
+  try {
+    const raw = JSON.parse(await fsp.readFile(STATE_FILE, 'utf8'));
+    return { servers: raw.servers || [], settings: { ...DEFAULT_STATE.settings, ...(raw.settings || {}) } };
+  } catch {
+    return structuredClone(DEFAULT_STATE);
+  }
+}
+
+async function writeState(state) {
+  await fsp.mkdir(DATA_DIR, { recursive: true, mode: 0o700 });
+  // Server definitions can hold tokens, so keep the file private to this user.
+  await fsp.writeFile(STATE_FILE, JSON.stringify(state, null, 2), { mode: 0o600 });
+}
+
+function send(res, status, body) {
+  res.writeHead(status, { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store' });
+  res.end(JSON.stringify(body));
+}
+
+async function readBody(req) {
+  const chunks = [];
+  let size = 0;
+  for await (const chunk of req) {
+    size += chunk.length;
+    if (size > 5_000_000) throw new Error('Request body too large');
+    chunks.push(chunk);
+  }
+  return chunks.length ? JSON.parse(Buffer.concat(chunks).toString('utf8')) : {};
+}
+
+// This process can start programs, so only answer pages served from this machine.
+function isLocalRequest(req) {
+  const host = (req.headers.host || '').replace(/:\d+$/, '');
+  if (!['127.0.0.1', 'localhost', '[::1]'].includes(host)) return false;
+  const origin = req.headers.origin;
+  if (!origin) return true;
+  try {
+    return ['127.0.0.1', 'localhost', '[::1]'].includes(new URL(origin).hostname);
+  } catch {
+    return false;
+  }
+}
+
+function claudeVersion() {
+  return new Promise((resolve) => {
+    execFile(CLAUDE_BIN, ['--version'], { timeout: 8000 }, (err, stdout) => {
+      resolve(err ? null : String(stdout).trim());
+    });
+  });
+}
+
+function cleanServers(list) {
+  if (!Array.isArray(list)) throw new Error('servers must be a list');
+  const seen = new Set();
+  return list.map((s) => {
+    if (!isValidName(s.name)) throw new Error(`"${s.name}" is not a usable name. Use letters, numbers, - and _.`);
+    if (seen.has(s.name)) throw new Error(`Two servers are called "${s.name}"`);
+    seen.add(s.name);
+    return { id: String(s.id || s.name), name: s.name, enabled: !!s.enabled, config: s.config || {} };
+  });
+}
+
+async function discover(cwd) {
+  const home = os.homedir();
+  const files = [
+    [path.join(home, '.claude.json'), 'Claude Code'],
+    [path.join(cwd || home, '.mcp.json'), 'Project .mcp.json'],
+    [path.join(home, 'Library', 'Application Support', 'Claude', 'claude_desktop_config.json'), 'Claude Desktop'],
+  ];
+  const found = [];
+  for (const [file, label] of files) {
+    try {
+      found.push(...extractServers(JSON.parse(await fsp.readFile(file, 'utf8')), label));
+    } catch {
+      /* missing or unreadable file: nothing to import from it */
+    }
+  }
+  return found;
+}
+
+async function chat(req, res) {
+  const body = await readBody(req);
+  const prompt = String(body.prompt || '').trim();
+  if (!prompt) return send(res, 400, { error: 'Type a message first.' });
+
+  const state = await readState();
+  const wanted = new Set(Array.isArray(body.enabled) ? body.enabled : []);
+  const servers = state.servers.filter((s) => wanted.has(s.name));
+  const settings = { ...state.settings, ...(body.settings || {}) };
+
+  let cwd = settings.cwd || os.homedir();
+  if (cwd.startsWith('~')) cwd = path.join(os.homedir(), cwd.slice(1));
+  if (!fs.existsSync(cwd)) return send(res, 400, { error: `Working folder not found: ${cwd}` });
+
+  let tmpDir;
+  let config;
+  try {
+    config = buildMcpConfig(servers);
+    tmpDir = await fsp.mkdtemp(path.join(os.tmpdir(), 'pane-'));
+  } catch (err) {
+    return send(res, 400, { error: err.message });
+  }
+  const configPath = path.join(tmpDir, 'mcp.json');
+  await fsp.writeFile(configPath, JSON.stringify(config), { mode: 0o600 });
+
+  const args = buildArgs({
+    configPath,
+    servers,
+    sessionId: body.sessionId || '',
+    model: settings.model,
+    permissionMode: settings.permissionMode,
+    builtins: settings.builtins,
+  });
+
+  res.writeHead(200, {
+    'content-type': 'application/x-ndjson; charset=utf-8',
+    'cache-control': 'no-store',
+    'x-accel-buffering': 'no',
+  });
+  const emit = (obj) => res.write(JSON.stringify(obj) + '\n');
+  emit({ type: 'pane_start', servers: servers.map((s) => s.name), args: args.filter((a) => a !== configPath) });
+
+  const env = { ...process.env };
+  delete env.CLAUDECODE;
+  delete env.CLAUDE_CODE_ENTRYPOINT;
+
+  const child = spawn(CLAUDE_BIN, args, { cwd, env, stdio: ['pipe', 'pipe', 'pipe'] });
+  let finished = false;
+  const cleanup = () => fsp.rm(tmpDir, { recursive: true, force: true }).catch(() => {});
+
+  child.on('error', (err) => {
+    finished = true;
+    emit({
+      type: 'pane_error',
+      message:
+        err.code === 'ENOENT'
+          ? `Could not find "${CLAUDE_BIN}" on your PATH. Install Claude Code, or start Pane with CLAUDE_BIN=/full/path/to/claude.`
+          : err.message,
+    });
+    res.end();
+    cleanup();
+  });
+
+  child.stdin.on('error', () => {});
+  child.stdin.end(prompt);
+
+  let buffer = '';
+  child.stdout.setEncoding('utf8');
+  child.stdout.on('data', (chunk) => {
+    buffer += chunk;
+    let nl;
+    while ((nl = buffer.indexOf('\n')) >= 0) {
+      const line = buffer.slice(0, nl).trim();
+      buffer = buffer.slice(nl + 1);
+      if (line) res.write(line + '\n');
+    }
+  });
+
+  let stderr = '';
+  child.stderr.setEncoding('utf8');
+  child.stderr.on('data', (chunk) => {
+    stderr = (stderr + chunk).slice(-4000);
+  });
+
+  child.on('close', (code, signal) => {
+    if (finished) return;
+    finished = true;
+    if (buffer.trim()) res.write(buffer.trim() + '\n');
+    emit({ type: 'pane_exit', code, signal, stderr: stderr.trim() });
+    res.end();
+    cleanup();
+  });
+
+  // Stop button or closed tab: end the run.
+  res.on('close', () => {
+    if (!finished) child.kill('SIGTERM');
+  });
+}
+
+const MIME = {
+  '.html': 'text/html; charset=utf-8',
+  '.js': 'text/javascript; charset=utf-8',
+  '.css': 'text/css; charset=utf-8',
+  '.woff2': 'font/woff2',
+  '.woff': 'font/woff',
+  '.svg': 'image/svg+xml',
+  '.json': 'application/json',
+  '.png': 'image/png',
+};
+
+async function serveStatic(req, res, pathname) {
+  let file = path.normalize(path.join(DIST, decodeURIComponent(pathname)));
+  if (!file.startsWith(DIST)) return send(res, 403, { error: 'Forbidden' });
+  try {
+    if ((await fsp.stat(file)).isDirectory()) file = path.join(file, 'index.html');
+  } catch {
+    file = path.join(DIST, 'index.html');
+  }
+  try {
+    const data = await fsp.readFile(file);
+    const hashed = file.includes(`${path.sep}assets${path.sep}`);
+    res.writeHead(200, {
+      'content-type': MIME[path.extname(file)] || 'application/octet-stream',
+      'cache-control': hashed ? 'public, max-age=31536000, immutable' : 'no-cache',
+    });
+    res.end(data);
+  } catch {
+    res.writeHead(404, { 'content-type': 'text/plain' });
+    res.end('Pane has not been built yet. Run: npm start');
+  }
+}
+
+const server = http.createServer(async (req, res) => {
+  const url = new URL(req.url, `http://${req.headers.host || 'localhost'}`);
+  try {
+    if (!isLocalRequest(req)) return send(res, 403, { error: 'Pane only answers requests from this machine.' });
+
+    if (url.pathname === '/api/state' && req.method === 'GET') {
+      const state = await readState();
+      return send(res, 200, { ...state, claude: { bin: CLAUDE_BIN, version: await claudeVersion() }, home: os.homedir() });
+    }
+    if (url.pathname === '/api/servers' && req.method === 'PUT') {
+      const state = await readState();
+      state.servers = cleanServers((await readBody(req)).servers);
+      await writeState(state);
+      return send(res, 200, { servers: state.servers });
+    }
+    if (url.pathname === '/api/settings' && req.method === 'PUT') {
+      const state = await readState();
+      const next = (await readBody(req)).settings || {};
+      state.settings = {
+        model: String(next.model || '').trim(),
+        cwd: String(next.cwd || os.homedir()).trim(),
+        permissionMode: ['default', 'acceptEdits', 'bypassPermissions'].includes(next.permissionMode) ? next.permissionMode : 'default',
+        builtins: next.builtins !== false,
+      };
+      await writeState(state);
+      return send(res, 200, { settings: state.settings });
+    }
+    if (url.pathname === '/api/discover' && req.method === 'GET') {
+      const state = await readState();
+      return send(res, 200, { found: await discover(state.settings.cwd) });
+    }
+    if (url.pathname === '/api/registry' && req.method === 'GET') {
+      const upstream = new URL('https://registry.modelcontextprotocol.io/v0/servers');
+      upstream.searchParams.set('limit', '40');
+      upstream.searchParams.set('version', 'latest');
+      const q = (url.searchParams.get('q') || '').trim();
+      if (q) upstream.searchParams.set('search', q);
+      try {
+        const r = await fetch(upstream, { signal: AbortSignal.timeout(9000), headers: { accept: 'application/json' } });
+        if (!r.ok) throw new Error(`The MCP Registry answered ${r.status}`);
+        return send(res, 200, { results: mapRegistry(await r.json()) });
+      } catch (err) {
+        return send(res, 502, { error: `Could not reach the MCP Registry. ${err.message || ''}`.trim() });
+      }
+    }
+    if (url.pathname === '/api/chat' && req.method === 'POST') return await chat(req, res);
+    if (url.pathname.startsWith('/api/')) return send(res, 404, { error: 'Unknown endpoint' });
+
+    return await serveStatic(req, res, url.pathname);
+  } catch (err) {
+    if (!res.headersSent) send(res, 400, { error: err.message || 'Something went wrong' });
+    else res.end();
+  }
+});
+
+server.listen(PORT, HOST, () => {
+  const address = `http://${HOST === '127.0.0.1' ? 'localhost' : HOST}:${PORT}`;
+  console.log(`Pane is running at ${address}`);
+  console.log(`Servers and settings live in ${STATE_FILE}`);
+  if (process.argv.includes('--open')) {
+    const opener = process.platform === 'darwin' ? 'open' : process.platform === 'win32' ? 'start' : 'xdg-open';
+    spawn(opener, [address], { stdio: 'ignore', detached: true, shell: process.platform === 'win32' }).on('error', () => {});
+  }
+});

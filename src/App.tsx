@@ -1,0 +1,347 @@
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { ChatPlusIn, Menu, Settings as SettingsIcon, WarningTriangle, Xmark } from 'iconoir-react';
+import * as api from './api';
+import type { AppState, Item, McpConfig, McpServer, Session, Settings } from './types';
+import { Rail } from './components/Rail';
+import { AddDialog } from './components/AddDialog';
+import { SettingsDialog } from './components/SettingsDialog';
+import { Transcript } from './components/Transcript';
+import { Composer, type ComposerHandle } from './components/Composer';
+
+const SESSIONS_KEY = 'pane.sessions';
+
+function loadSessions(): Session[] {
+  try {
+    return JSON.parse(localStorage.getItem(SESSIONS_KEY) || '[]');
+  } catch {
+    return [];
+  }
+}
+
+function resultText(content: unknown): string {
+  if (typeof content === 'string') return content;
+  if (Array.isArray(content)) {
+    return content.map((c) => (c?.type === 'text' ? c.text : c?.type ? `[${c.type}]` : JSON.stringify(c))).join('\n');
+  }
+  return content == null ? '' : JSON.stringify(content, null, 2);
+}
+
+export function App() {
+  const [state, setState] = useState<AppState | null>(null);
+  const [loadError, setLoadError] = useState('');
+  const [notice, setNotice] = useState('');
+  const [sessions, setSessions] = useState<Session[]>(loadSessions);
+  const [activeId, setActiveId] = useState('');
+  const [running, setRunning] = useState(false);
+  const [draft, setDraft] = useState('');
+  const [status, setStatus] = useState<Record<string, string>>({});
+  const [dialog, setDialog] = useState<{ editing: McpServer | null } | null>(null);
+  const [settingsOpen, setSettingsOpen] = useState(false);
+  const [railOpen, setRailOpen] = useState(false);
+  const abortRef = useRef<AbortController | null>(null);
+  const composer = useRef<ComposerHandle>(null);
+
+  useEffect(() => {
+    api.getState().then(setState).catch((e) => setLoadError(e.message));
+  }, []);
+
+  useEffect(() => {
+    try {
+      localStorage.setItem(SESSIONS_KEY, JSON.stringify(sessions.slice(0, 30)));
+    } catch {
+      /* storage full: history is kept for this visit only */
+    }
+  }, [sessions]);
+
+  const servers = state?.servers ?? [];
+  const active = sessions.find((s) => s.id === activeId) || null;
+
+  const commitServers = useCallback((next: McpServer[]) => {
+    setState((s) => (s ? { ...s, servers: next } : s));
+    api.saveServers(next).catch((e) => setNotice(`Could not save your servers. ${e.message}`));
+  }, []);
+
+  const toggle = useCallback(
+    (id: string) => commitServers(servers.map((s) => (s.id === id ? { ...s, enabled: !s.enabled } : s))),
+    [servers, commitServers],
+  );
+  const allOff = useCallback(() => commitServers(servers.map((s) => ({ ...s, enabled: false }))), [servers, commitServers]);
+
+  const addServers = (items: { name: string; config: McpConfig }[]) => {
+    const names = new Set(servers.map((s) => s.name));
+    const added: McpServer[] = [];
+    for (const item of items) {
+      let name = item.name;
+      for (let n = 2; names.has(name); n++) name = `${item.name}-${n}`;
+      names.add(name);
+      // One at a time is a deliberate pick, so switch it on. A batch stays off.
+      added.push({ id: crypto.randomUUID(), name, enabled: items.length === 1, config: item.config });
+    }
+    commitServers([...servers, ...added]);
+  };
+
+  const updateServer = (id: string, name: string, config: McpConfig) =>
+    commitServers(servers.map((s) => (s.id === id ? { ...s, name, config } : s)));
+
+  const saveSettings = (settings: Settings) => {
+    setState((s) => (s ? { ...s, settings } : s));
+    api.saveSettings(settings).catch((e) => setNotice(`Could not save settings. ${e.message}`));
+  };
+
+  const newSession = useCallback(() => {
+    if (running) return;
+    setActiveId('');
+    setStatus({});
+    setDraft('');
+    composer.current?.focus();
+  }, [running]);
+
+  const stop = useCallback(() => abortRef.current?.abort(), []);
+
+  const send = async (prompt: string) => {
+    if (running || !state) return;
+    const enabled = servers.filter((s) => s.enabled).map((s) => s.name);
+    let sid = activeId;
+    let claudeId = active?.claudeId;
+    if (!active) {
+      sid = crypto.randomUUID();
+      claudeId = undefined;
+      const fresh: Session = { id: sid, title: prompt.slice(0, 64), items: [], updated: Date.now() };
+      setSessions((prev) => [fresh, ...prev]);
+      setActiveId(sid);
+    }
+    const patch = (fn: (s: Session) => Session) =>
+      setSessions((prev) => prev.map((s) => (s.id === sid ? { ...fn(s), updated: Date.now() } : s)));
+    const push = (item: Item) => patch((s) => ({ ...s, items: [...s.items, item] }));
+
+    push({ kind: 'user', text: prompt, servers: enabled });
+    setRunning(true);
+    setDraft('');
+    setNotice('');
+    const controller = new AbortController();
+    abortRef.current = controller;
+    let gotResult = false;
+
+    const onEvent = (ev: Record<string, any>) => {
+      switch (ev.type) {
+        case 'system':
+          if (ev.subtype === 'init') {
+            if (Array.isArray(ev.mcp_servers)) {
+              setStatus(Object.fromEntries(ev.mcp_servers.map((m: any) => [m.name, m.status])));
+            }
+            if (ev.session_id) patch((s) => ({ ...s, claudeId: ev.session_id }));
+          }
+          break;
+        case 'stream_event': {
+          const e = ev.event;
+          if (ev.parent_tool_use_id) break;
+          if (e?.type === 'message_start') setDraft('');
+          if (e?.type === 'content_block_delta' && e.delta?.type === 'text_delta') setDraft((d) => d + e.delta.text);
+          break;
+        }
+        case 'assistant': {
+          setDraft('');
+          for (const block of ev.message?.content || []) {
+            if (block.type === 'text' && block.text?.trim()) push({ kind: 'assistant', text: block.text });
+            if (block.type === 'tool_use') push({ kind: 'tool', id: block.id, name: block.name, input: block.input });
+          }
+          break;
+        }
+        case 'user': {
+          const content = ev.message?.content;
+          if (!Array.isArray(content)) break;
+          for (const block of content) {
+            if (block.type !== 'tool_result') continue;
+            patch((s) => ({
+              ...s,
+              items: s.items.map((it) =>
+                it.kind === 'tool' && it.id === block.tool_use_id
+                  ? { ...it, result: resultText(block.content), isError: !!block.is_error }
+                  : it,
+              ),
+            }));
+          }
+          break;
+        }
+        case 'result':
+          gotResult = true;
+          setDraft('');
+          if (ev.session_id) patch((s) => ({ ...s, claudeId: ev.session_id }));
+          if (ev.is_error) {
+            const text = typeof ev.result === 'string' && ev.result ? ev.result : `The run ended early (${ev.subtype || 'error'}).`;
+            patch((s) => {
+              const last = s.items[s.items.length - 1];
+              return last?.kind === 'assistant' && last.text.trim() === text.trim()
+                ? { ...s, items: [...s.items.slice(0, -1), { kind: 'error', text }] }
+                : { ...s, items: [...s.items, { kind: 'error', text }] };
+            });
+          }
+          push({ kind: 'meta', costUsd: ev.total_cost_usd, ms: ev.duration_ms, turns: ev.num_turns });
+          break;
+        case 'pane_error':
+          gotResult = true;
+          push({ kind: 'error', text: ev.message });
+          break;
+        case 'pane_exit':
+          if (!gotResult && !controller.signal.aborted) {
+            push({ kind: 'error', text: ev.stderr || `claude stopped with exit code ${ev.code ?? ev.signal}. Run it once in a terminal to check you are signed in.` });
+          }
+          break;
+      }
+    };
+
+    try {
+      await api.chat({ prompt, sessionId: claudeId, enabled }, onEvent, controller.signal);
+    } catch (err) {
+      if (controller.signal.aborted) push({ kind: 'meta', note: 'Stopped' });
+      else push({ kind: 'error', text: (err as Error).message });
+    } finally {
+      setRunning(false);
+      setDraft('');
+      abortRef.current = null;
+    }
+  };
+
+  // Option+1..9 toggles a server, Option+0 switches all off, Option+N starts a new session.
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape' && running && !dialog && !settingsOpen) return stop();
+      if (!e.altKey || e.metaKey || e.ctrlKey || dialog || settingsOpen) return;
+      const digit = /^Digit(\d)$/.exec(e.code)?.[1];
+      if (digit === '0') {
+        e.preventDefault();
+        allOff();
+      } else if (digit && servers[Number(digit) - 1]) {
+        e.preventDefault();
+        toggle(servers[Number(digit) - 1].id);
+      } else if (e.code === 'KeyN') {
+        e.preventDefault();
+        newSession();
+      }
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [servers, toggle, allOff, newSession, running, stop, dialog, settingsOpen]);
+
+  if (loadError) {
+    return (
+      <main className="grid h-full place-items-center p-6">
+        <div className="glass max-w-md rounded-panel p-6">
+          <h1 className="text-lg font-semibold">Pane cannot reach its local server</h1>
+          <p className="mt-2 text-sm text-muted">{loadError}. Start it with npm start in the pane folder, then reload this page.</p>
+        </div>
+      </main>
+    );
+  }
+
+  const enabledNames = servers.filter((s) => s.enabled).map((s) => s.name);
+
+  return (
+    <div className="flex h-[100dvh] gap-3 p-3">
+      <div className={`${railOpen ? 'fixed inset-3 z-20 flex' : 'hidden'} md:static md:flex md:w-[312px] md:shrink-0`}>
+        <div className="relative h-full w-full">
+          {state ? (
+            <Rail
+              servers={servers}
+              status={status}
+              claudeVersion={state.claude.version}
+              onToggle={toggle}
+              onAllOff={allOff}
+              onAdd={() => setDialog({ editing: null })}
+              onEdit={(server) => setDialog({ editing: server })}
+              onRemove={(id) => commitServers(servers.filter((s) => s.id !== id))}
+            />
+          ) : (
+            <div className="glass working h-full rounded-panel" aria-busy="true" aria-label="Loading servers" />
+          )}
+          <button className="icon-btn absolute right-2 top-2 md:hidden" onClick={() => setRailOpen(false)} aria-label="Close server list">
+            <Xmark width={20} height={20} strokeWidth={1.8} aria-hidden />
+          </button>
+        </div>
+      </div>
+
+      <main className="glass flex min-w-0 flex-1 flex-col rounded-panel">
+        <header className="flex items-center gap-2 border-b border-line px-5 py-2.5 md:px-8">
+          <button className="btn md:hidden" onClick={() => setRailOpen(true)}>
+            <Menu width={16} height={16} strokeWidth={1.8} aria-hidden />
+            Servers
+          </button>
+          <label htmlFor="session" className="sr-only">Session</label>
+          <select
+            id="session"
+            className="min-w-0 flex-1 truncate bg-transparent py-1 font-medium"
+            value={activeId}
+            disabled={running}
+            onChange={(e) => {
+              setActiveId(e.target.value);
+              setStatus({});
+            }}
+          >
+            <option value="">New session</option>
+            {sessions.map((s) => (
+              <option key={s.id} value={s.id}>{s.title}</option>
+            ))}
+          </select>
+          <button className="btn" onClick={newSession} disabled={running || !active} title="Option N">
+            <ChatPlusIn width={16} height={16} strokeWidth={1.8} aria-hidden />
+            <span className="hidden sm:inline">New session</span>
+          </button>
+          <button className="icon-btn" onClick={() => setSettingsOpen(true)} aria-label="Run settings">
+            <SettingsIcon width={20} height={20} strokeWidth={1.6} aria-hidden />
+          </button>
+        </header>
+
+        {(notice || (state && !state.claude.version)) && (
+          <p role="alert" className="flex items-start gap-2 border-b border-line px-5 py-2 text-sm text-danger md:px-8">
+            <WarningTriangle width={16} height={16} strokeWidth={1.8} className="mt-0.5 shrink-0" aria-hidden />
+            {notice || `Could not run "${state?.claude.bin}". Install Claude Code or start Pane with CLAUDE_BIN set to its full path.`}
+          </p>
+        )}
+
+        {active && active.items.length ? (
+          <Transcript items={active.items} draft={draft} running={running} />
+        ) : (
+          <div className="min-h-0 flex-1 overflow-y-auto px-5 py-10 md:px-8">
+            <div className="max-w-[52ch]">
+              <h2 className="text-lg font-semibold tracking-tight">Pick your servers, then ask</h2>
+              <p className="mt-2 text-muted">
+                Every message runs <code className="font-mono text-sm">claude -p</code> with exactly the servers switched on in the
+                rail. Your global MCP config is ignored, so what you see here is what the model had.
+              </p>
+              <dl className="mt-6 grid grid-cols-[auto_1fr] items-center gap-x-4 gap-y-2 text-sm">
+                <dt><span className="kbd">⌥1</span> to <span className="kbd">⌥9</span></dt>
+                <dd className="text-muted">Switch a server on or off</dd>
+                <dt><span className="kbd">⌥0</span></dt>
+                <dd className="text-muted">Switch every server off</dd>
+                <dt><span className="kbd">⌥N</span></dt>
+                <dd className="text-muted">Start a new session</dd>
+                <dt><span className="kbd">Esc</span></dt>
+                <dd className="text-muted">Stop the current run</dd>
+              </dl>
+            </div>
+          </div>
+        )}
+
+        <Composer
+          ref={composer}
+          enabled={enabledNames}
+          builtins={state?.settings.builtins ?? true}
+          running={running}
+          disabled={!state}
+          onSend={send}
+          onStop={stop}
+        />
+      </main>
+
+      <AddDialog
+        open={!!dialog}
+        editing={dialog?.editing ?? null}
+        existing={servers.map((s) => s.name)}
+        onClose={() => setDialog(null)}
+        onAdd={addServers}
+        onUpdate={updateServer}
+      />
+      {state && <SettingsDialog open={settingsOpen} settings={state.settings} onClose={() => setSettingsOpen(false)} onSave={saveSettings} />}
+    </div>
+  );
+}

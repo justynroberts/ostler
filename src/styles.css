@@ -1,0 +1,308 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+/* Tokens. Light is a bright window sill; dark is the same glass after dusk. */
+:root {
+  color-scheme: light;
+  --radius-panel: 16px;
+  --radius-control: 10px;
+  --radius-chip: 6px;
+
+  --color-bg: oklch(94.5% 0.012 205);
+  --color-wash-a: oklch(89% 0.04 188); /* sea-glass */
+  --color-wash-b: oklch(93% 0.035 92); /* sill-light */
+  --color-surface: oklch(99% 0.006 205 / 0.56);
+  --color-surface-strong: oklch(98.5% 0.006 205 / 0.9);
+  --color-sunken: oklch(40% 0.03 215 / 0.065);
+  --color-text: oklch(25% 0.02 225);
+  --color-muted: oklch(44% 0.02 225);
+  --color-line: oklch(30% 0.03 215 / 0.15);
+  --color-edge: oklch(100% 0 0 / 0.75);
+  --color-accent: oklch(47% 0.095 195); /* deep-tide */
+  --color-accent-text: oklch(98.5% 0.01 195);
+  --color-danger: oklch(50% 0.17 28);
+  --color-warn: oklch(48% 0.1 70);
+  --flute: oklch(100% 0 0 / 0.4);
+  --switch-off: oklch(40% 0.03 215 / 0.3);
+}
+
+.dark {
+  color-scheme: dark;
+  --color-bg: oklch(18.5% 0.018 235);
+  --color-wash-a: oklch(31% 0.055 198);
+  --color-wash-b: oklch(25% 0.045 285);
+  --color-surface: oklch(33% 0.02 230 / 0.44);
+  --color-surface-strong: oklch(27% 0.02 230 / 0.92);
+  --color-sunken: oklch(10% 0.02 230 / 0.32);
+  --color-text: oklch(93.5% 0.01 215);
+  --color-muted: oklch(75% 0.018 215);
+  --color-line: oklch(95% 0.02 215 / 0.13);
+  --color-edge: oklch(100% 0 0 / 0.09);
+  --color-accent: oklch(81% 0.085 190);
+  --color-accent-text: oklch(20% 0.03 200);
+  --color-danger: oklch(76% 0.13 28);
+  --color-warn: oklch(82% 0.1 80);
+  --flute: oklch(100% 0 0 / 0.04);
+  --switch-off: oklch(95% 0.02 215 / 0.26);
+}
+
+html,
+body,
+#root {
+  height: 100%;
+}
+
+body {
+  margin: 0;
+  font-family: 'Hanken Grotesk Variable', 'Helvetica Neue', sans-serif;
+  font-size: 0.9375rem;
+  line-height: 1.5;
+  color: var(--color-text);
+  background:
+    radial-gradient(110% 80% at 0% 0%, var(--color-wash-a), transparent 62%),
+    radial-gradient(90% 75% at 100% 100%, var(--color-wash-b), transparent 60%),
+    var(--color-bg);
+  background-attachment: fixed;
+  -webkit-font-smoothing: antialiased;
+  caret-color: var(--color-accent);
+}
+
+.dark body {
+  font-weight: 420;
+  line-height: 1.55;
+}
+
+::selection {
+  background: var(--color-accent);
+  color: var(--color-accent-text);
+}
+
+* {
+  scrollbar-width: thin;
+  scrollbar-color: var(--color-line) transparent;
+}
+
+:focus-visible {
+  outline: 2px solid var(--color-accent);
+  outline-offset: 2px;
+}
+
+@layer components {
+  /* Clear glass: the reading surface. Hairline edge, no drop shadow. */
+  .glass {
+    background-color: var(--color-surface);
+    -webkit-backdrop-filter: blur(30px) saturate(1.5);
+    backdrop-filter: blur(30px) saturate(1.5);
+    border: 1px solid var(--color-line);
+    box-shadow: inset 0 1px 0 var(--color-edge);
+  }
+
+  /* Fluted glass: vertical ribs, used only on the switch rail. */
+  .fluted {
+    background-image: repeating-linear-gradient(90deg, transparent 0, var(--flute) 5px, transparent 10px);
+  }
+
+  .btn {
+    @apply inline-flex min-h-[32px] items-center justify-center gap-1.5 rounded-control border border-line px-3 text-sm font-medium text-text;
+    background: var(--color-sunken);
+    transition: background-color 140ms cubic-bezier(0.23, 1, 0.32, 1), transform 120ms cubic-bezier(0.23, 1, 0.32, 1);
+  }
+  .btn:active {
+    transform: scale(0.97);
+  }
+  .btn:disabled {
+    @apply cursor-not-allowed opacity-50;
+  }
+  .btn-primary {
+    @apply border-transparent bg-accent text-accent-text;
+  }
+  .btn-quiet {
+    @apply border-transparent bg-transparent text-muted;
+  }
+  .icon-btn {
+    @apply inline-flex h-8 w-8 items-center justify-center rounded-control text-muted;
+    transition: background-color 140ms cubic-bezier(0.23, 1, 0.32, 1);
+  }
+  .field {
+    @apply w-full rounded-control border border-line bg-sunken px-3 py-2 text-sm text-text placeholder:text-muted;
+  }
+  .label {
+    @apply mb-1 block text-sm font-medium text-text;
+  }
+  .hint {
+    @apply mt-1 text-xs text-muted;
+  }
+  .kbd {
+    @apply inline-flex min-w-[1.6rem] items-center justify-center rounded-chip border border-line px-1 font-mono text-[0.6875rem] leading-5 text-muted;
+  }
+
+  @media (hover: hover) and (pointer: fine) {
+    .btn:hover:not(:disabled) {
+      background: var(--color-line);
+    }
+    .btn-primary:hover:not(:disabled) {
+      background: var(--color-accent);
+      filter: brightness(1.08);
+    }
+    .icon-btn:hover {
+      background: var(--color-sunken);
+      color: var(--color-text);
+    }
+  }
+}
+
+/* Rendered assistant text */
+.prose-pane {
+  max-width: 72ch;
+  text-wrap: pretty;
+}
+.prose-pane > * + * {
+  margin-top: 0.7em;
+}
+.prose-pane h1,
+.prose-pane h2,
+.prose-pane h3 {
+  font-weight: 650;
+  line-height: 1.2;
+  margin-top: 1.3em;
+  letter-spacing: -0.01em;
+}
+.prose-pane h1 {
+  font-size: 1.2rem;
+}
+.prose-pane h2 {
+  font-size: 1.0625rem;
+}
+.prose-pane ul,
+.prose-pane ol {
+  padding-left: 1.3em;
+}
+.prose-pane ul {
+  list-style: disc;
+}
+.prose-pane ol {
+  list-style: decimal;
+}
+.prose-pane li + li {
+  margin-top: 0.25em;
+}
+.prose-pane a {
+  color: var(--color-accent);
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+.prose-pane code {
+  font-family: 'Commit Mono', ui-monospace, Menlo, monospace;
+  font-size: 0.86em;
+  background: var(--color-sunken);
+  border-radius: 4px;
+  padding: 0.1em 0.35em;
+}
+.prose-pane pre {
+  background: var(--color-sunken);
+  border: 1px solid var(--color-line);
+  border-radius: var(--radius-control);
+  padding: 0.75rem 0.9rem;
+  overflow-x: auto;
+}
+.prose-pane pre code {
+  background: none;
+  padding: 0;
+}
+.prose-pane table {
+  border-collapse: collapse;
+  font-size: 0.875rem;
+  font-variant-numeric: tabular-nums;
+}
+.prose-pane th,
+.prose-pane td {
+  border-bottom: 1px solid var(--color-line);
+  padding: 0.3rem 0.9rem 0.3rem 0;
+  text-align: left;
+}
+.prose-pane blockquote {
+  border-left: 2px solid var(--color-line);
+  padding-left: 0.9em;
+  color: var(--color-muted);
+}
+
+/* Switch */
+.switch {
+  position: relative;
+  width: 40px;
+  height: 24px;
+  flex: none;
+  border-radius: 999px;
+  background: var(--switch-off);
+  border: 1px solid var(--color-line);
+  transition: background-color 160ms cubic-bezier(0.23, 1, 0.32, 1);
+}
+.switch[data-state='checked'] {
+  background: var(--color-accent);
+  border-color: transparent;
+}
+.switch-thumb {
+  display: block;
+  width: 18px;
+  height: 18px;
+  margin-left: 2px;
+  border-radius: 999px;
+  background: oklch(99% 0.005 205);
+  transition: transform 160ms cubic-bezier(0.23, 1, 0.32, 1);
+}
+.switch[data-state='checked'] .switch-thumb {
+  transform: translateX(16px);
+}
+
+/* Dialog */
+.dialog-overlay {
+  position: fixed;
+  inset: 0;
+  background: oklch(20% 0.02 230 / 0.32);
+  animation: fade 180ms cubic-bezier(0.23, 1, 0.32, 1);
+}
+.dialog-panel {
+  position: fixed;
+  left: 50%;
+  top: 50%;
+  width: min(560px, calc(100vw - 32px));
+  max-height: calc(100dvh - 48px);
+  overflow-y: auto;
+  transform: translate(-50%, -50%);
+  background: var(--color-surface-strong);
+  -webkit-backdrop-filter: blur(30px) saturate(1.5);
+  backdrop-filter: blur(30px) saturate(1.5);
+  border: 1px solid var(--color-line);
+  border-radius: var(--radius-panel);
+  padding: 20px;
+  animation: pop 220ms cubic-bezier(0.23, 1, 0.32, 1);
+}
+@keyframes fade {
+  from {
+    opacity: 0;
+  }
+}
+@keyframes pop {
+  from {
+    opacity: 0;
+    transform: translate(-50%, -50%) scale(0.96);
+  }
+}
+@keyframes breathe {
+  50% {
+    opacity: 0.35;
+  }
+}
+.working {
+  animation: breathe 1.4s ease-in-out infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 1ms !important;
+    transition-duration: 1ms !important;
+  }
+}
