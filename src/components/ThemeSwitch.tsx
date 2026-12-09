@@ -15,9 +15,9 @@ function apply(theme: Theme) {
 export function ThemeSwitch() {
   const [theme, setTheme] = useState<Theme>(() => {
     try {
-      return (localStorage.getItem('pane.theme') as Theme) || 'auto';
+      return (localStorage.getItem('pane.theme') as Theme) || 'light';
     } catch {
-      return 'auto';
+      return 'light';
     }
   });
 
