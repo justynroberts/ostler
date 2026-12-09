@@ -17,6 +17,15 @@ export interface McpServer {
   name: string;
   enabled: boolean;
   config: McpConfig;
+  /** Optional set this server belongs to, e.g. "PagerDuty". One switch flips the whole set. */
+  group?: string;
+}
+
+/** Servers in the order the rail shows them: sets first, in first-seen order, then the rest. */
+export function ordered(servers: McpServer[]): McpServer[] {
+  const groups: string[] = [];
+  for (const s of servers) if (s.group && !groups.includes(s.group)) groups.push(s.group);
+  return [...groups.flatMap((g) => servers.filter((s) => s.group === g)), ...servers.filter((s) => !s.group)];
 }
 
 export type PermissionMode = 'default' | 'acceptEdits' | 'bypassPermissions';

@@ -8,6 +8,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { spawn, execFile } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
+import { listTools } from './mcp.mjs';
 import { buildArgs, buildMcpConfig, extractServers, isValidName, mapRegistry } from './claude.mjs';
 
 const ROOT = path.dirname(path.dirname(fileURLToPath(import.meta.url)));
@@ -82,7 +83,8 @@ function cleanServers(list) {
     if (!isValidName(s.name)) throw new Error(`"${s.name}" is not a usable name. Use letters, numbers, - and _.`);
     if (seen.has(s.name)) throw new Error(`Two servers are called "${s.name}"`);
     seen.add(s.name);
-    return { id: String(s.id || s.name), name: s.name, enabled: !!s.enabled, config: s.config || {} };
+    const group = typeof s.group === 'string' ? s.group.trim().slice(0, 40) : '';
+    return { id: String(s.id || s.name), name: s.name, enabled: !!s.enabled, config: s.config || {}, ...(group ? { group } : {}) };
   });
 }
 
@@ -266,6 +268,22 @@ const server = http.createServer(async (req, res) => {
     if (url.pathname === '/api/discover' && req.method === 'GET') {
       const state = await readState();
       return send(res, 200, { found: await discover(state.settings.cwd) });
+    }
+    if (url.pathname === '/api/tools' && req.method === 'POST') {
+      const state = await readState();
+      const { name } = await readBody(req);
+      const target = state.servers.find((s) => s.name === name);
+      if (!target) return send(res, 404, { error: `No server called ${name}.` });
+      let cwd = state.settings.cwd || os.homedir();
+      if (cwd.startsWith('~')) cwd = path.join(os.homedir(), cwd.slice(1));
+      try {
+        const tools = await listTools(target.config, { cwd: fs.existsSync(cwd) ? cwd : os.homedir() });
+        return send(res, 200, {
+          tools: tools.map((t) => ({ name: t.name, description: t.description || t.title || '', inputSchema: t.inputSchema || {} })),
+        });
+      } catch (err) {
+        return send(res, 502, { error: err.message || 'Could not list tools.' });
+      }
     }
     if (url.pathname === '/api/registry' && req.method === 'GET') {
       const upstream = new URL('https://registry.modelcontextprotocol.io/v0/servers');

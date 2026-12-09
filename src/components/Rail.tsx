@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { Fragment, useState } from 'react';
 import * as Switch from '@radix-ui/react-switch';
 import { EditPencil, Plus, Trash, WarningTriangle } from 'iconoir-react';
 import { describe, type McpServer } from '../types';
@@ -16,15 +16,19 @@ interface Props {
   status: Record<string, string>;
   claudeVersion: string | null;
   onToggle: (id: string) => void;
+  onToggleSet: (group: string) => void;
+  onTools: (server: McpServer) => void;
+  toolCounts: Record<string, number>;
   onAllOff: () => void;
   onAdd: () => void;
   onEdit: (server: McpServer) => void;
   onRemove: (id: string) => void;
 }
 
-export function Rail({ servers, status, claudeVersion, onToggle, onAllOff, onAdd, onEdit, onRemove }: Props) {
+export function Rail({ servers, status, claudeVersion, onToggle, onToggleSet, onTools, toolCounts, onAllOff, onAdd, onEdit, onRemove }: Props) {
   const [confirming, setConfirming] = useState<string | null>(null);
   const on = servers.filter((s) => s.enabled).length;
+  const groups = [...new Set(servers.map((s) => s.group).filter((g): g is string => !!g))];
 
   return (
     <aside className="glass fluted flex h-full min-h-0 w-full flex-col rounded-panel" aria-label="MCP servers">
@@ -55,8 +59,36 @@ export function Rail({ servers, status, claudeVersion, onToggle, onAllOff, onAdd
         {servers.map((s, i) => {
           const st = status[s.name];
           const bad = st === 'failed' || st === 'needs-auth';
+          const first = servers.findIndex((x) => (x.group || '') === (s.group || '')) === i;
+          const members = servers.filter((x) => (x.group || '') === (s.group || ''));
+          const membersOn = members.filter((x) => x.enabled).length;
+          const gi = s.group ? groups.indexOf(s.group) : -1;
           return (
-            <li key={s.id} className="group rounded-control px-2 pb-0.5 pt-2 focus-within:bg-sunken hover:bg-sunken">
+            <Fragment key={s.id}>
+            {first && s.group && (
+              <li className={`flex items-center gap-2.5 px-2 pb-1 ${i ? 'mt-3 border-t border-line pt-3' : 'pt-1'}`}>
+                <span className="kbd w-9 shrink-0" aria-hidden title={gi < 9 ? `Shift Option ${gi + 1} toggles this set` : undefined}>
+                  {gi < 9 ? `⇧⌥${gi + 1}` : ''}
+                </span>
+                <label htmlFor={`set-${gi}`} className="min-w-0 flex-1 cursor-pointer">
+                  <span className="block truncate text-base font-semibold">{s.group}</span>
+                  <span className="block text-xs tabular-nums text-muted">{membersOn} of {members.length} on</span>
+                </label>
+                <Switch.Root
+                  id={`set-${gi}`}
+                  className="switch"
+                  checked={membersOn === members.length}
+                  onCheckedChange={() => onToggleSet(s.group!)}
+                  aria-label={`Switch the whole ${s.group} set ${membersOn === members.length ? 'off' : 'on'}`}
+                >
+                  <Switch.Thumb className="switch-thumb" />
+                </Switch.Root>
+              </li>
+            )}
+            {first && !s.group && groups.length > 0 && (
+              <li className="mt-3 border-t border-line px-2 pb-1 pt-3 text-sm font-semibold text-muted">Not in a set</li>
+            )}
+            <li className="group rounded-control px-2 pb-0.5 pt-2 focus-within:bg-sunken hover:bg-sunken">
               <div className="flex items-center gap-2.5">
                 <span className="kbd w-9 shrink-0" aria-hidden title={i < 9 ? `Option ${i + 1} toggles this server` : undefined}>
                   {i < 9 ? `⌥${i + 1}` : ''}
@@ -81,7 +113,13 @@ export function Rail({ servers, status, claudeVersion, onToggle, onAllOff, onAdd
                   {bad && <WarningTriangle width={14} height={14} strokeWidth={1.8} aria-hidden />}
                   {st ? STATUS_WORDS[st] || st : ''}
                 </span>
-                <span className="flex items-center gap-0.5 opacity-100 md:opacity-0 md:group-focus-within:opacity-100 md:group-hover:opacity-100">
+                <span className="flex items-center gap-0.5">
+                  {confirming !== s.id && (
+                    <button className="btn btn-quiet min-h-[26px] px-2 text-xs underline decoration-line underline-offset-4" onClick={() => onTools(s)}>
+                      {toolCounts[s.name] != null ? `${toolCounts[s.name]} tools` : 'Tools'}
+                    </button>
+                  )}
+                  <span className="flex items-center gap-0.5 opacity-100 md:opacity-0 md:group-focus-within:opacity-100 md:group-hover:opacity-100">
                   {confirming === s.id ? (
                     <>
                       <button
@@ -107,9 +145,11 @@ export function Rail({ servers, status, claudeVersion, onToggle, onAllOff, onAdd
                       </button>
                     </>
                   )}
+                  </span>
                 </span>
               </div>
             </li>
+            </Fragment>
           );
         })}
       </ul>

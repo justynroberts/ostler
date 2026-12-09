@@ -1,11 +1,12 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { ChatPlusIn, Menu, Settings as SettingsIcon, WarningTriangle, Xmark } from 'iconoir-react';
 import * as api from './api';
-import type { AppState, Item, McpConfig, McpServer, Session, Settings } from './types';
+import { ordered, type AppState, type Item, type McpConfig, type McpServer, type Session, type Settings } from './types';
 import { Rail } from './components/Rail';
 import { AddDialog } from './components/AddDialog';
 import { SettingsDialog } from './components/SettingsDialog';
 import { Transcript } from './components/Transcript';
+import { ToolsDialog } from './components/ToolsDialog';
 import { Composer, type ComposerHandle } from './components/Composer';
 
 const SESSIONS_KEY = 'pane.sessions';
@@ -38,6 +39,10 @@ export function App() {
   const [dialog, setDialog] = useState<{ editing: McpServer | null } | null>(null);
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [railOpen, setRailOpen] = useState(false);
+  const [toolsFor, setToolsFor] = useState<McpServer | null>(null);
+  const [toolCounts, setToolCounts] = useState<Record<string, number>>({});
+  const [seenTools, setSeenTools] = useState<string[]>([]);
+  const noteCount = useCallback((name: string, count: number) => setToolCounts((c) => ({ ...c, [name]: count })), []);
   const abortRef = useRef<AbortController | null>(null);
   const composer = useRef<ComposerHandle>(null);
 
@@ -53,7 +58,8 @@ export function App() {
     }
   }, [sessions]);
 
-  const servers = state?.servers ?? [];
+  const servers = ordered(state?.servers ?? []);
+  const groups = [...new Set(servers.map((s) => s.group).filter((g): g is string => !!g))];
   const active = sessions.find((s) => s.id === activeId) || null;
 
   const commitServers = useCallback((next: McpServer[]) => {
@@ -65,9 +71,16 @@ export function App() {
     (id: string) => commitServers(servers.map((s) => (s.id === id ? { ...s, enabled: !s.enabled } : s))),
     [servers, commitServers],
   );
+  const toggleSet = useCallback(
+    (group: string) => {
+      const allOn = servers.filter((s) => s.group === group).every((s) => s.enabled);
+      commitServers(servers.map((s) => (s.group === group ? { ...s, enabled: !allOn } : s)));
+    },
+    [servers, commitServers],
+  );
   const allOff = useCallback(() => commitServers(servers.map((s) => ({ ...s, enabled: false }))), [servers, commitServers]);
 
-  const addServers = (items: { name: string; config: McpConfig }[]) => {
+  const addServers = (items: { name: string; config: McpConfig; group?: string }[]) => {
     const names = new Set(servers.map((s) => s.name));
     const added: McpServer[] = [];
     for (const item of items) {
@@ -75,13 +88,13 @@ export function App() {
       for (let n = 2; names.has(name); n++) name = `${item.name}-${n}`;
       names.add(name);
       // One at a time is a deliberate pick, so switch it on. A batch stays off.
-      added.push({ id: crypto.randomUUID(), name, enabled: items.length === 1, config: item.config });
+      added.push({ id: crypto.randomUUID(), name, enabled: items.length === 1, config: item.config, ...(item.group ? { group: item.group } : {}) });
     }
     commitServers([...servers, ...added]);
   };
 
-  const updateServer = (id: string, name: string, config: McpConfig) =>
-    commitServers(servers.map((s) => (s.id === id ? { ...s, name, config } : s)));
+  const updateServer = (id: string, name: string, config: McpConfig, group: string) =>
+    commitServers(servers.map((s) => (s.id === id ? { id: s.id, enabled: s.enabled, name, config, ...(group ? { group } : {}) } : s)));
 
   const saveSettings = (settings: Settings) => {
     setState((s) => (s ? { ...s, settings } : s));
@@ -128,6 +141,13 @@ export function App() {
           if (ev.subtype === 'init') {
             if (Array.isArray(ev.mcp_servers)) {
               setStatus(Object.fromEntries(ev.mcp_servers.map((m: any) => [m.name, m.status])));
+            }
+            if (Array.isArray(ev.tools)) {
+              const mcp: string[] = ev.tools.filter((t: unknown) => typeof t === 'string' && t.startsWith('mcp__'));
+              setSeenTools(mcp);
+              const counts: Record<string, number> = {};
+              for (const t of mcp) counts[t.split('__')[1]] = (counts[t.split('__')[1]] || 0) + 1;
+              setToolCounts((c) => ({ ...c, ...counts }));
             }
             if (ev.session_id) patch((s) => ({ ...s, claudeId: ev.session_id }));
           }
@@ -202,13 +222,18 @@ export function App() {
     }
   };
 
-  // Option+1..9 toggles a server, Option+0 switches all off, Option+N starts a new session.
+  // Shift+Option+1..9 toggles a whole set. Option+1..9 toggles a server, Option+0 switches all off, Option+N starts a new session.
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (e.key === 'Escape' && running && !dialog && !settingsOpen) return stop();
-      if (!e.altKey || e.metaKey || e.ctrlKey || dialog || settingsOpen) return;
+      if (!e.altKey || e.metaKey || e.ctrlKey || dialog || settingsOpen || toolsFor) return;
       const digit = /^Digit(\d)$/.exec(e.code)?.[1];
-      if (digit === '0') {
+      if (digit && digit !== '0' && e.shiftKey) {
+        if (groups[Number(digit) - 1]) {
+          e.preventDefault();
+          toggleSet(groups[Number(digit) - 1]);
+        }
+      } else if (digit === '0') {
         e.preventDefault();
         allOff();
       } else if (digit && servers[Number(digit) - 1]) {
@@ -221,7 +246,7 @@ export function App() {
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [servers, toggle, allOff, newSession, running, stop, dialog, settingsOpen]);
+  }, [servers, groups, toggle, toggleSet, allOff, newSession, running, stop, dialog, settingsOpen, toolsFor]);
 
   if (loadError) {
     return (
@@ -246,6 +271,9 @@ export function App() {
               status={status}
               claudeVersion={state.claude.version}
               onToggle={toggle}
+              onToggleSet={toggleSet}
+              onTools={setToolsFor}
+              toolCounts={toolCounts}
               onAllOff={allOff}
               onAdd={() => setDialog({ editing: null })}
               onEdit={(server) => setDialog({ editing: server })}
@@ -311,6 +339,8 @@ export function App() {
               <dl className="mt-6 grid grid-cols-[auto_1fr] items-center gap-x-4 gap-y-2 text-sm">
                 <dt><span className="kbd">⌥1</span> to <span className="kbd">⌥9</span></dt>
                 <dd className="text-muted">Switch a server on or off</dd>
+                <dt><span className="kbd">⇧⌥1</span> to <span className="kbd">⇧⌥9</span></dt>
+                <dd className="text-muted">Switch a whole set on or off</dd>
                 <dt><span className="kbd">⌥0</span></dt>
                 <dd className="text-muted">Switch every server off</dd>
                 <dt><span className="kbd">⌥N</span></dt>
@@ -337,9 +367,16 @@ export function App() {
         open={!!dialog}
         editing={dialog?.editing ?? null}
         existing={servers.map((s) => s.name)}
+        groups={groups}
         onClose={() => setDialog(null)}
         onAdd={addServers}
         onUpdate={updateServer}
+      />
+      <ToolsDialog
+        server={toolsFor}
+        seen={toolsFor ? seenTools.filter((t) => t.startsWith(`mcp__${toolsFor.name}__`)).map((t) => t.split('__').slice(2).join('__')) : []}
+        onClose={() => setToolsFor(null)}
+        onCount={noteCount}
       />
       {state && <SettingsDialog open={settingsOpen} settings={state.settings} onClose={() => setSettingsOpen(false)} onSave={saveSettings} />}
     </div>

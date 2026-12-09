@@ -15,6 +15,7 @@ const TABS: { id: Tab; label: string }[] = [
 
 interface Form {
   name: string;
+  group: string;
   transport: 'stdio' | 'http' | 'sse';
   commandLine: string;
   envText: string;
@@ -22,7 +23,7 @@ interface Form {
   headersText: string;
 }
 
-const EMPTY: Form = { name: '', transport: 'stdio', commandLine: '', envText: '', url: '', headersText: '' };
+const EMPTY: Form = { name: '', group: '', transport: 'stdio', commandLine: '', envText: '', url: '', headersText: '' };
 const NAME_RE = /^[A-Za-z0-9_-]{1,64}$/;
 
 const quote = (s: string) => (/[\s"']/.test(s) ? `"${s.replace(/"/g, '\\"')}"` : s);
@@ -91,12 +92,13 @@ interface Props {
   open: boolean;
   editing: McpServer | null;
   existing: string[];
+  groups: string[];
   onClose: () => void;
-  onAdd: (items: { name: string; config: McpConfig }[]) => void;
-  onUpdate: (id: string, name: string, config: McpConfig) => void;
+  onAdd: (items: { name: string; config: McpConfig; group?: string }[]) => void;
+  onUpdate: (id: string, name: string, config: McpConfig, group: string) => void;
 }
 
-export function AddDialog({ open, editing, existing, onClose, onAdd, onUpdate }: Props) {
+export function AddDialog({ open, editing, existing, groups, onClose, onAdd, onUpdate }: Props) {
   const [tab, setTab] = useState<Tab>('find');
   const [form, setForm] = useState<Form>(EMPTY);
   const [formHint, setFormHint] = useState('');
@@ -108,7 +110,7 @@ export function AddDialog({ open, editing, existing, onClose, onAdd, onUpdate }:
     setFormHint('');
     if (editing) {
       setTab('own');
-      setForm(toForm(editing.name, editing.config));
+      setForm({ ...toForm(editing.name, editing.config), group: editing.group || '' });
     } else {
       setTab('find');
       setForm(EMPTY);
@@ -130,8 +132,9 @@ export function AddDialog({ open, editing, existing, onClose, onAdd, onUpdate }:
     setErrors(next);
     if (Object.keys(next).length) return;
     const config = fromForm(form);
-    if (editing) onUpdate(editing.id, name, config);
-    else onAdd([{ name, config }]);
+    const group = form.group.trim();
+    if (editing) onUpdate(editing.id, name, config, group);
+    else onAdd([{ name, config, group }]);
     onClose();
   };
 
@@ -183,6 +186,17 @@ export function AddDialog({ open, editing, existing, onClose, onAdd, onUpdate }:
                 <label className="label" htmlFor="f-name">Name</label>
                 <input id="f-name" className="field" value={form.name} onChange={(e) => set('name', e.target.value)} placeholder="dash0" autoFocus spellCheck={false} aria-invalid={!!errors.name} />
                 {errors.name ? <p className="hint text-danger">{errors.name}</p> : <p className="hint">Tools show up as mcp__{form.name || 'name'}__tool.</p>}
+              </div>
+
+              <div>
+                <label className="label" htmlFor="f-group">Set</label>
+                <input id="f-group" className="field" list="f-groups" value={form.group} onChange={(e) => set('group', e.target.value)} placeholder="PagerDuty" maxLength={40} />
+                <datalist id="f-groups">
+                  {groups.map((g) => (
+                    <option key={g} value={g} />
+                  ))}
+                </datalist>
+                <p className="hint">Optional. Servers in the same set get one switch that flips them all.</p>
               </div>
 
               <div>

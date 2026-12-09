@@ -23,6 +23,8 @@ Safari use File > Add to Dock.
 ## Using it
 
 - Flip a switch in the rail, or press Option+1 to Option+9. Option+0 switches everything off.
+- Give servers a Set (PagerDuty, Dash0, whatever you like) under Edit and the set gets one master switch. Shift+Option+1 to 9 flips a whole set.
+- "Tools" on any server connects to it directly and lists every tool with its description and parameters. No chat turn needed, and it does not touch your session.
 - The line above the message box always says what the next turn will load.
 - Tool calls show inline with their input and result. Click one to open it.
 - After each turn the rail says which servers connected, failed, or need sign-in.
@@ -52,6 +54,7 @@ The prompt goes in on stdin. The temp config is deleted when the run ends.
 
 ## Things to know
 
+- The Tools view speaks stdio and streamable HTTP. For the older SSE transport it falls back to the tool names claude reported on the last turn.
 - Servers reconnect on every turn. A slow one delays the turn (claude waits up to `MCP_TIMEOUT`, 30s by default).
 - Remote servers that sign in with OAuth may show "Needs sign-in". A token in a header is the reliable route for testing.
 - Switching a server off mid-session leaves its earlier tool calls in the history. Start a new session for a clean comparison.
