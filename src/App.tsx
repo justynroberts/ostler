@@ -62,9 +62,42 @@ export function App() {
   const groups = [...new Set(servers.map((s) => s.group).filter((g): g is string => !!g))];
   const active = sessions.find((s) => s.id === activeId) || null;
 
+  const saveSeq = useRef(0);
   const commitServers = useCallback((next: McpServer[]) => {
     setState((s) => (s ? { ...s, servers: next } : s));
-    api.saveServers(next).catch((e) => setNotice(`Could not save your servers. ${e.message}`));
+    const mine = ++saveSeq.current;
+    return api
+      .saveServers(next)
+      .then((r) => {
+        // Take the backend's view (it decides signedIn), unless a newer save is already on its way.
+        if (mine === saveSeq.current) setState((s) => (s ? { ...s, servers: r.servers } : s));
+      })
+      .catch((e) => setNotice(`Could not save your servers. ${e.message}`));
+  }, []);
+
+  const [needsAuth, setNeedsAuth] = useState<Record<string, boolean>>({});
+  const flagNeedsAuth = useCallback((name: string) => setNeedsAuth((m) => ({ ...m, [name]: true })), []);
+
+  const signIn = useCallback(async (server: McpServer) => {
+    // Open the tab inside the click so the browser does not treat it as a pop-up.
+    const tab = window.open('', '_blank');
+    try {
+      const { url } = await api.startSignIn(server.name);
+      if (tab) tab.location.href = url;
+      else window.location.href = url;
+    } catch (e) {
+      tab?.close();
+      setNotice(`Could not start sign-in for ${server.name}. ${(e as Error).message}`);
+    }
+  }, []);
+
+  // Coming back from the sign-in tab: pick up the new signed-in state.
+  useEffect(() => {
+    const onFocus = () => {
+      api.getState().then((fresh) => setState((s) => (s ? { ...s, servers: fresh.servers } : fresh))).catch(() => {});
+    };
+    window.addEventListener('focus', onFocus);
+    return () => window.removeEventListener('focus', onFocus);
   }, []);
 
   const toggle = useCallback(
@@ -90,7 +123,17 @@ export function App() {
       // One at a time is a deliberate pick, so switch it on. A batch stays off.
       added.push({ id: crypto.randomUUID(), name, enabled: items.length === 1, config: item.config, ...(item.group ? { group: item.group } : {}) });
     }
-    commitServers([...servers, ...added]);
+    const saved = commitServers([...servers, ...added]);
+    // A single remote server: check it straight away, so a sign-in is offered before the first turn.
+    const one = added.length === 1 ? added[0] : null;
+    if (one && 'url' in one.config && one.config.url && one.config.type !== 'sse') {
+      saved.then(() =>
+        api
+          .inspect(one.name)
+          .then((found) => noteCount(one.name, found.tools.length))
+          .catch((e) => e.needsAuth && flagNeedsAuth(one.name)),
+      );
+    }
   };
 
   const updateServer = (id: string, name: string, config: McpConfig, group: string) =>
@@ -274,6 +317,8 @@ export function App() {
               onToggleSet={toggleSet}
               onTools={setToolsFor}
               toolCounts={toolCounts}
+              needsAuth={needsAuth}
+              onSignIn={signIn}
               onAllOff={allOff}
               onAdd={() => setDialog({ editing: null })}
               onEdit={(server) => setDialog({ editing: server })}
@@ -377,6 +422,8 @@ export function App() {
         seen={toolsFor ? seenTools.filter((t) => t.startsWith(`mcp__${toolsFor.name}__`)).map((t) => t.split('__').slice(2).join('__')) : []}
         onClose={() => setToolsFor(null)}
         onCount={noteCount}
+        onNeedsAuth={flagNeedsAuth}
+        onSignIn={signIn}
       />
       {state && <SettingsDialog open={settingsOpen} settings={state.settings} onClose={() => setSettingsOpen(false)} onSave={saveSettings} />}
     </div>

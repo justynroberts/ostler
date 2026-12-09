@@ -8,7 +8,8 @@ import os from 'node:os';
 import path from 'node:path';
 import { spawn, execFile } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
-import { listTools } from './mcp.mjs';
+import { inspect } from './mcp.mjs';
+import { begin, finish, refreshIfNeeded } from './oauth.mjs';
 import { buildArgs, buildMcpConfig, extractServers, isValidName, mapRegistry } from './claude.mjs';
 
 const ROOT = path.dirname(path.dirname(fileURLToPath(import.meta.url)));
@@ -76,16 +77,51 @@ function claudeVersion() {
   });
 }
 
-function cleanServers(list) {
+// The browser sends the whole list back on every change. Sign-in tokens never
+// leave this process, so carry them over by id, and drop them if the URL changed.
+function cleanServers(list, existing = []) {
   if (!Array.isArray(list)) throw new Error('servers must be a list');
   const seen = new Set();
+  const before = new Map(existing.map((s) => [s.id, s]));
   return list.map((s) => {
     if (!isValidName(s.name)) throw new Error(`"${s.name}" is not a usable name. Use letters, numbers, - and _.`);
     if (seen.has(s.name)) throw new Error(`Two servers are called "${s.name}"`);
     seen.add(s.name);
+    const id = String(s.id || s.name);
+    const config = s.config || {};
     const group = typeof s.group === 'string' ? s.group.trim().slice(0, 40) : '';
-    return { id: String(s.id || s.name), name: s.name, enabled: !!s.enabled, config: s.config || {}, ...(group ? { group } : {}) };
+    const old = before.get(id);
+    const auth = old?.auth && old.config?.url === config.url ? old.auth : null;
+    return { id, name: s.name, enabled: !!s.enabled, config, ...(group ? { group } : {}), ...(auth ? { auth } : {}) };
   });
+}
+
+/** What the browser is allowed to see: everything except the tokens themselves. */
+const publicServers = (servers) => servers.map(({ auth, ...rest }) => ({ ...rest, ...(auth ? { signedIn: true } : {}) }));
+
+/** The config to actually connect with: refreshes a stale token and adds it as a header. */
+async function withAuth(state, target) {
+  if (!target.auth || !target.config?.url) return target.config;
+  try {
+    const fresh = await refreshIfNeeded(target.auth);
+    if (fresh !== target.auth) {
+      target.auth = fresh;
+      await writeState(state);
+    }
+  } catch {
+    /* refresh failed: try the old token, and the server will say if it wants a new sign-in */
+  }
+  return { ...target.config, headers: { ...(target.config.headers || {}), Authorization: `Bearer ${target.auth.accessToken}` } };
+}
+
+const pendingSignIns = new Map();
+
+function page(res, status, title, text) {
+  res.writeHead(status, { 'content-type': 'text/html; charset=utf-8' });
+  const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
+  res.end(
+    `<!doctype html><meta charset="utf-8"><title>${esc(title)}</title><body style="font:16px/1.5 -apple-system,sans-serif;max-width:32rem;margin:18vh auto;padding:0 1.5rem;color:#22303a"><h1 style="font-size:1.25rem">${esc(title)}</h1><p>${esc(text)}</p></body>`,
+  );
 }
 
 async function discover(cwd) {
@@ -113,7 +149,10 @@ async function chat(req, res) {
 
   const state = await readState();
   const wanted = new Set(Array.isArray(body.enabled) ? body.enabled : []);
-  const servers = state.servers.filter((s) => wanted.has(s.name));
+  const servers = [];
+  for (const s of state.servers) {
+    if (wanted.has(s.name)) servers.push({ name: s.name, config: await withAuth(state, s) });
+  }
   const settings = { ...state.settings, ...(body.settings || {}) };
 
   let cwd = settings.cwd || os.homedir();
@@ -245,13 +284,59 @@ const server = http.createServer(async (req, res) => {
 
     if (url.pathname === '/api/state' && req.method === 'GET') {
       const state = await readState();
-      return send(res, 200, { ...state, claude: { bin: CLAUDE_BIN, version: await claudeVersion() }, home: os.homedir() });
+      return send(res, 200, {
+        servers: publicServers(state.servers),
+        settings: state.settings,
+        claude: { bin: CLAUDE_BIN, version: await claudeVersion() },
+        home: os.homedir(),
+      });
     }
     if (url.pathname === '/api/servers' && req.method === 'PUT') {
       const state = await readState();
-      state.servers = cleanServers((await readBody(req)).servers);
+      state.servers = cleanServers((await readBody(req)).servers, state.servers);
       await writeState(state);
-      return send(res, 200, { servers: state.servers });
+      return send(res, 200, { servers: publicServers(state.servers) });
+    }
+    if (url.pathname === '/api/oauth/start' && req.method === 'POST') {
+      const state = await readState();
+      const { name } = await readBody(req);
+      const target = state.servers.find((s) => s.name === name);
+      if (!target?.config?.url) return send(res, 400, { error: 'Only remote servers have a sign-in.' });
+      try {
+        const started = await begin(target.config.url, `http://localhost:${PORT}/oauth/callback`);
+        pendingSignIns.set(started.state, { id: target.id, pending: started.pending, at: Date.now() });
+        for (const [key, value] of pendingSignIns) if (Date.now() - value.at > 15 * 60_000) pendingSignIns.delete(key);
+        return send(res, 200, { url: started.url });
+      } catch (err) {
+        return send(res, 502, { error: err.message });
+      }
+    }
+    if (url.pathname === '/api/oauth/signout' && req.method === 'POST') {
+      const state = await readState();
+      const { name } = await readBody(req);
+      const target = state.servers.find((s) => s.name === name);
+      if (target) delete target.auth;
+      await writeState(state);
+      return send(res, 200, { servers: publicServers(state.servers) });
+    }
+    if (url.pathname === '/oauth/callback' && req.method === 'GET') {
+      const waiting = pendingSignIns.get(url.searchParams.get('state') || '');
+      const code = url.searchParams.get('code');
+      if (!waiting || !code) {
+        return page(res, 400, 'Sign-in did not complete', url.searchParams.get('error_description') || url.searchParams.get('error') || 'This sign-in link is not one Pane started, or it has expired. Go back to Pane and choose Sign in again.');
+      }
+      pendingSignIns.delete(url.searchParams.get('state'));
+      try {
+        const auth = await finish(waiting.pending, code);
+        const state = await readState();
+        const target = state.servers.find((s) => s.id === waiting.id);
+        if (!target) return page(res, 404, 'Server removed', 'That server is no longer in Pane, so the sign-in was discarded.');
+        target.auth = auth;
+        await writeState(state);
+        return page(res, 200, `Signed in to ${target.name}`, 'You can close this tab and go back to Pane.');
+      } catch (err) {
+        return page(res, 502, 'Sign-in did not complete', err.message);
+      }
     }
     if (url.pathname === '/api/settings' && req.method === 'PUT') {
       const state = await readState();
@@ -269,7 +354,7 @@ const server = http.createServer(async (req, res) => {
       const state = await readState();
       return send(res, 200, { found: await discover(state.settings.cwd) });
     }
-    if (url.pathname === '/api/tools' && req.method === 'POST') {
+    if (url.pathname === '/api/inspect' && req.method === 'POST') {
       const state = await readState();
       const { name } = await readBody(req);
       const target = state.servers.find((s) => s.name === name);
@@ -277,12 +362,15 @@ const server = http.createServer(async (req, res) => {
       let cwd = state.settings.cwd || os.homedir();
       if (cwd.startsWith('~')) cwd = path.join(os.homedir(), cwd.slice(1));
       try {
-        const tools = await listTools(target.config, { cwd: fs.existsSync(cwd) ? cwd : os.homedir() });
+        const found = await inspect(await withAuth(state, target), { cwd: fs.existsSync(cwd) ? cwd : os.homedir() });
         return send(res, 200, {
-          tools: tools.map((t) => ({ name: t.name, description: t.description || t.title || '', inputSchema: t.inputSchema || {} })),
+          tools: found.tools.map((t) => ({ name: t.name, description: t.description || t.title || '', inputSchema: t.inputSchema || {} })),
+          prompts: found.prompts.map((p) => ({ name: p.name, description: p.description || p.title || '', arguments: p.arguments || [] })),
+          resources: found.resources.map((r) => ({ name: r.name || r.uri, uri: r.uri, description: r.description || '' })),
+          instructions: found.instructions,
         });
       } catch (err) {
-        return send(res, 502, { error: err.message || 'Could not list tools.' });
+        return send(res, 502, { error: err.message || 'Could not reach the server.', needsAuth: !!err.needsAuth });
       }
     }
     if (url.pathname === '/api/registry' && req.method === 'GET') {

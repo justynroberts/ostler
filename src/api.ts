@@ -19,6 +19,34 @@ export const saveSettings = (settings: Settings) =>
 
 export const discover = () => fetch('/api/discover').then((r) => json<{ found: FoundServer[] }>(r));
 
+export interface ToolInfo {
+  name: string;
+  description?: string;
+  inputSchema?: { properties?: Record<string, { type?: string | string[]; description?: string; enum?: unknown[] }>; required?: string[] };
+}
+
+export interface Inspection {
+  tools: ToolInfo[];
+  prompts: { name: string; description: string; arguments: { name: string; required?: boolean }[] }[];
+  resources: { name: string; uri: string; description: string }[];
+  instructions: string;
+}
+
+const post = (url: string, body: unknown) =>
+  fetch(url, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) });
+
+/** Connects to one server and reports what it offers. Throws with needsAuth set when it wants a sign-in. */
+export async function inspect(name: string): Promise<Inspection> {
+  const res = await post('/api/inspect', { name });
+  const body = await res.json().catch(() => ({}));
+  if (!res.ok) throw Object.assign(new Error(body.error || 'The server did not answer.'), { needsAuth: !!body.needsAuth });
+  return body as Inspection;
+}
+
+export const startSignIn = (name: string) => post('/api/oauth/start', { name }).then((r) => json<{ url: string }>(r));
+
+export const signOut = (name: string) => post('/api/oauth/signout', { name }).then((r) => json<{ servers: McpServer[] }>(r));
+
 export interface ChatRequest {
   prompt: string;
   sessionId?: string;

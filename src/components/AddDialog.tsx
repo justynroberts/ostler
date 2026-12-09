@@ -77,6 +77,35 @@ function fromForm(form: Form): McpConfig {
   return { type: form.transport, url: form.url.trim(), ...(Object.keys(headers).length ? { headers } : {}) };
 }
 
+/** Turn one pasted line, a URL or a command, into a named server. */
+export function parseQuick(text: string): { name: string; config: McpConfig } | null {
+  const line = text.trim();
+  if (!line) return null;
+  const clean = (s: string) => s.replace(/[^A-Za-z0-9_-]/g, '-').replace(/^-+|-+$/g, '').slice(0, 48) || 'server';
+
+  if (/^https?:\/\//i.test(line)) {
+    let url: URL;
+    try {
+      url = new URL(line);
+    } catch {
+      return null;
+    }
+    const labels = url.hostname.split('.').filter((l) => !['mcp', 'api', 'www'].includes(l));
+    const local = /^[\d.]+$|^localhost$|^\[/.test(url.hostname);
+    const fromPath = url.pathname.split('/').filter((p) => p && !['mcp', 'sse', 'v1'].includes(p))[0];
+    const name = clean(local ? fromPath || 'local' : labels.length > 1 ? labels[labels.length - 2] : labels[0] || url.hostname);
+    return { name, config: { type: /\/sse\/?$/.test(url.pathname) ? 'sse' : 'http', url: line } };
+  }
+
+  const [command, ...args] = splitCommand(line);
+  if (!command || /^[{[]/.test(line)) return null;
+  // The package or script is the first argument that is not a flag.
+  const subject = args.find((a) => !a.startsWith('-')) || command;
+  const base = (subject.split('/').pop() || subject).replace(/@[^@/]*$/, '').replace(/\.(m?js|py|ts)$/, '');
+  const name = clean(base.replace(/^(mcp-server-|server-|mcp-)/, '').replace(/(-mcp-server|-mcp|-server)$/, '') || base);
+  return { name, config: { command, args } };
+}
+
 function parsePasted(text: string): { name: string; config: McpConfig }[] {
   const json = JSON.parse(text);
   const map = json.mcpServers && typeof json.mcpServers === 'object' ? json.mcpServers : json;
@@ -147,6 +176,17 @@ export function AddDialog({ open, editing, existing, groups, onClose, onAdd, onU
 
   const set = <K extends keyof Form>(key: K, value: Form[K]) => setForm((f) => ({ ...f, [key]: value }));
 
+  const [quick, setQuick] = useState('');
+  const [quickError, setQuickError] = useState('');
+  const quickAdd = (e: React.FormEvent) => {
+    e.preventDefault();
+    const parsed = parseQuick(quick);
+    if (!parsed) return setQuickError('Paste a URL starting with https:// or the command that starts the server.');
+    onAdd([parsed]);
+    setQuick('');
+    onClose();
+  };
+
   return (
     <Dialog.Root open={open} onOpenChange={(o) => !o && onClose()}>
       <Dialog.Portal>
@@ -160,6 +200,34 @@ export function AddDialog({ open, editing, existing, groups, onClose, onAdd, onU
               <Xmark width={20} height={20} strokeWidth={1.8} aria-hidden />
             </Dialog.Close>
           </div>
+
+          {!editing && (
+            <form onSubmit={quickAdd} className="mb-4">
+              <label className="label" htmlFor="q-add">Paste a URL or a command</label>
+              <div className="flex gap-2">
+                <input
+                  id="q-add"
+                  className="field font-mono"
+                  value={quick}
+                  onChange={(e) => {
+                    setQuick(e.target.value);
+                    setQuickError('');
+                  }}
+                  placeholder="https://mcp.example.com/mcp   or   npx -y some-mcp-server"
+                  spellCheck={false}
+                  autoFocus
+                />
+                <button type="submit" className="btn btn-primary shrink-0" disabled={!quick.trim()}>
+                  Add server
+                </button>
+              </div>
+              {quickError ? (
+                <p className="hint text-danger">{quickError}</p>
+              ) : (
+                <p className="hint">That is all most servers need. If a URL wants a sign-in, Pane offers it straight after.</p>
+              )}
+            </form>
+          )}
 
           {!editing && (
             <div role="tablist" aria-label="Ways to add a server" className="mb-4 inline-flex rounded-control border border-line bg-sunken p-0.5">
@@ -184,7 +252,7 @@ export function AddDialog({ open, editing, existing, groups, onClose, onAdd, onU
               {formHint && <p className="rounded-control bg-sunken px-3 py-2 text-sm text-text">{formHint}</p>}
               <div>
                 <label className="label" htmlFor="f-name">Name</label>
-                <input id="f-name" className="field" value={form.name} onChange={(e) => set('name', e.target.value)} placeholder="dash0" autoFocus spellCheck={false} aria-invalid={!!errors.name} />
+                <input id="f-name" className="field" value={form.name} onChange={(e) => set('name', e.target.value)} placeholder="dash0" spellCheck={false} aria-invalid={!!errors.name} />
                 {errors.name ? <p className="hint text-danger">{errors.name}</p> : <p className="hint">Tools show up as mcp__{form.name || 'name'}__tool.</p>}
               </div>
 
@@ -327,7 +395,7 @@ function FindTab({ existing, onAdd, onReview }: { existing: string[]; onAdd: Pro
     <div>
       <div className="relative">
         <Search width={16} height={16} strokeWidth={1.8} className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-muted" aria-hidden />
-        <input className="field pl-9" value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Search popular servers and the MCP Registry" aria-label="Search servers" autoFocus />
+        <input className="field pl-9" value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Search popular servers and the MCP Registry" aria-label="Search servers" />
       </div>
 
       {popular.length > 0 && (

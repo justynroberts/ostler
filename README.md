@@ -24,7 +24,7 @@ Safari use File > Add to Dock.
 
 - Flip a switch in the rail, or press Option+1 to Option+9. Option+0 switches everything off.
 - Give servers a Set (PagerDuty, Dash0, whatever you like) under Edit and the set gets one master switch. Shift+Option+1 to 9 flips a whole set.
-- "Tools" on any server connects to it directly and lists every tool with its description and parameters. No chat turn needed, and it does not touch your session.
+- "Tools" on any server connects to it directly and shows what it gives the model: tools with their parameters, prompt templates, resources, and the instructions it adds to the system prompt. No chat turn needed.
 - The line above the message box always says what the next turn will load.
 - Tool calls show inline with their input and result. Click one to open it.
 - After each turn the rail says which servers connected, failed, or need sign-in.
@@ -32,10 +32,14 @@ Safari use File > Add to Dock.
 
 ## Adding servers
 
-"Add server" has four routes:
+The quick way: choose "Add server", paste a URL or the command that starts the server, press Enter. Pane names it for you.
+
+If a remote server wants a sign-in, a "Sign in" button appears on it. Pane handles the OAuth flow (discovery, client registration, PKCE), keeps the token in its own state file and refreshes it. The token is passed to claude as a header for that turn only, and never goes into your Claude config.
+
+The tabs underneath cover the rest:
 
 - **Find**: a starter shelf of popular servers, plus live search of the official MCP Registry.
-- **Your own**: a command (with env vars) or a remote URL (with headers).
+- **Your own**: the full form, with env vars, headers and a set name.
 - **Paste JSON**: a `.mcp.json`, a Claude Desktop config, or a bare `{ "name": { ... } }` map.
 - **On this Mac**: pulls in what Claude Code and Claude Desktop already have.
 
@@ -54,9 +58,9 @@ The prompt goes in on stdin. The temp config is deleted when the run ends.
 
 ## Things to know
 
-- The Tools view speaks stdio and streamable HTTP. For the older SSE transport it falls back to the tool names claude reported on the last turn.
+- The inspect view speaks stdio and streamable HTTP. For the older SSE transport it falls back to the tool names claude reported on the last turn.
 - Servers reconnect on every turn. A slow one delays the turn (claude waits up to `MCP_TIMEOUT`, 30s by default).
-- Remote servers that sign in with OAuth may show "Needs sign-in". A token in a header is the reliable route for testing.
+- Sign-in needs the server to support dynamic client registration. Where it does not, add a token as a header under Edit.
 - Switching a server off mid-session leaves its earlier tool calls in the history. Start a new session for a clean comparison.
 - The backend listens on 127.0.0.1 only and refuses requests from other origins, because it can start programs.
 - No Docker setup: the app has to run your own `claude` login and your local MCP commands, which a container would not have.

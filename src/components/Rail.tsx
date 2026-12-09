@@ -1,7 +1,7 @@
 import { Fragment, useState } from 'react';
 import * as Switch from '@radix-ui/react-switch';
 import { EditPencil, Plus, Trash, WarningTriangle } from 'iconoir-react';
-import { describe, type McpServer } from '../types';
+import { describe, isRemote, type McpServer } from '../types';
 import { ThemeSwitch } from './ThemeSwitch';
 
 const STATUS_WORDS: Record<string, string> = {
@@ -19,13 +19,15 @@ interface Props {
   onToggleSet: (group: string) => void;
   onTools: (server: McpServer) => void;
   toolCounts: Record<string, number>;
+  needsAuth: Record<string, boolean>;
+  onSignIn: (server: McpServer) => void;
   onAllOff: () => void;
   onAdd: () => void;
   onEdit: (server: McpServer) => void;
   onRemove: (id: string) => void;
 }
 
-export function Rail({ servers, status, claudeVersion, onToggle, onToggleSet, onTools, toolCounts, onAllOff, onAdd, onEdit, onRemove }: Props) {
+export function Rail({ servers, status, claudeVersion, onToggle, onToggleSet, onTools, toolCounts, needsAuth, onSignIn, onAllOff, onAdd, onEdit, onRemove }: Props) {
   const [confirming, setConfirming] = useState<string | null>(null);
   const on = servers.filter((s) => s.enabled).length;
   const groups = [...new Set(servers.map((s) => s.group).filter((g): g is string => !!g))];
@@ -109,10 +111,16 @@ export function Rail({ servers, status, claudeVersion, onToggle, onToggleSet, on
               </div>
 
               <div className="flex min-h-[26px] items-center justify-between pl-[46px]">
-                <span className={`flex items-center gap-1 text-xs ${bad ? 'text-danger' : 'text-muted'}`}>
-                  {bad && <WarningTriangle width={14} height={14} strokeWidth={1.8} aria-hidden />}
-                  {st ? STATUS_WORDS[st] || st : ''}
-                </span>
+                {isRemote(s.config) && !s.signedIn && (st === 'needs-auth' || needsAuth[s.name]) ? (
+                  <button className="btn btn-primary min-h-[26px] px-2.5 text-xs" onClick={() => onSignIn(s)}>
+                    Sign in
+                  </button>
+                ) : (
+                  <span className={`flex items-center gap-1 text-xs ${bad ? 'text-danger' : 'text-muted'}`}>
+                    {bad && <WarningTriangle width={14} height={14} strokeWidth={1.8} aria-hidden />}
+                    {st ? STATUS_WORDS[st] || st : s.signedIn ? 'Signed in' : ''}
+                  </span>
+                )}
                 <span className="flex items-center gap-0.5">
                   {confirming !== s.id && (
                     <button className="btn btn-quiet min-h-[26px] px-2 text-xs underline decoration-line underline-offset-4" onClick={() => onTools(s)}>

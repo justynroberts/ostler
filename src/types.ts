@@ -19,6 +19,8 @@ export interface McpServer {
   config: McpConfig;
   /** Optional set this server belongs to, e.g. "PagerDuty". One switch flips the whole set. */
   group?: string;
+  /** Set by the backend when it holds an OAuth token for this server. The token itself never reaches the browser. */
+  signedIn?: boolean;
 }
 
 /** Servers in the order the rail shows them: sets first, in first-seen order, then the rest. */
