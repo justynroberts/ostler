@@ -53,7 +53,7 @@ export interface FoundServer {
 }
 
 export type Item =
-  | { kind: 'user'; text: string; servers: string[] }
+  | { kind: 'user'; text: string; servers: string[]; added?: boolean }
   | { kind: 'assistant'; text: string }
   | { kind: 'tool'; id: string; name: string; input: unknown; result?: string; isError?: boolean }
   | { kind: 'meta'; note?: string; costUsd?: number; ms?: number; turns?: number }

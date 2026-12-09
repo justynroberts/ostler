@@ -39,6 +39,8 @@ Safari use File > Add to Dock.
 - The line above the message box always says what the next turn will load.
 - Tool calls show inline with their input and result. Click one to open it.
 - After each turn the rail says which servers connected, failed, or need sign-in.
+- The model picker beside the message box sets the model for the next turn: your Claude Code default, or fable, opus, sonnet or haiku. A full model ID can be set under Run settings.
+- While a run is working you can keep typing. "Add to run" sends the text into that run, and claude reads it when the step it is on finishes, usually at the next tool call. If the run was already writing its answer, your text becomes the next turn straight after.
 - Option+N starts a new session. Esc stops a run.
 
 ## Adding servers
@@ -59,13 +61,14 @@ Servers and settings are stored in `~/.pane/state.json` (mode 600, since it can 
 ## What each turn runs
 
 ```
-claude -p --output-format stream-json --verbose --include-partial-messages \
+claude -p --input-format stream-json --output-format stream-json --replay-user-messages \
+  --verbose --include-partial-messages \
   --strict-mcp-config --mcp-config <temp file> \
   [--resume <session>] [--model <model>] [--permission-mode <mode>] [--tools ""] \
   --allowedTools mcp__<server> ...
 ```
 
-The prompt goes in on stdin. The temp config is deleted when the run ends.
+The prompt goes in on stdin as a stream-json message, and stdin stays open so more can be added. The temp config is deleted when the run ends.
 
 ## Things to know
 

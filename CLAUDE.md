@@ -23,7 +23,7 @@ Pane is a local front end for `claude -p`. Three parts, one process at runtime:
 - `server/` is a dependency-free Node HTTP server (`index.mjs`). It serves `dist/`, keeps the
   server registry in `~/.pane/state.json` (mode 600, holds OAuth tokens), and for each chat turn
   writes a temporary `--mcp-config` containing only the servers switched on, spawns
-  `claude -p --strict-mcp-config --output-format stream-json`, and relays the NDJSON to the browser
+  `claude -p --strict-mcp-config --input-format stream-json --output-format stream-json`, and relays the NDJSON to the browser
   with its own `pane_start` / `pane_error` / `pane_exit` events added. `claude.mjs` holds the pure
   helpers that build that invocation (the tested part); `mcp.mjs` is a minimal MCP client used only
   by the "Tools" inspect view (stdio and streamable HTTP); `oauth.mjs` does discovery, dynamic
@@ -35,6 +35,11 @@ Pane is a local front end for `claude -p`. Three parts, one process at runtime:
 
 Things that are deliberate and easy to break:
 
+- stdin to `claude` stays open for the whole run so `/api/chat/add` can write more messages to it.
+  Nothing else ends the process, so `runTracker()` in `claude.mjs` decides when to close it: on a
+  `result` with every written message already echoed back (`--replay-user-messages`). A message
+  claude reads at a tool boundary joins the current turn (one result); one that arrives after the
+  last step starts a second turn in the same process (two results). Break this and runs hang.
 - Tokens never reach the browser. `publicServers()` strips `auth`; `cleanServers()` carries tokens
   over by id when the UI saves the list back, and drops them if the URL changed.
 - The backend can start programs, so it binds to 127.0.0.1 and `isLocalRequest()` rejects other

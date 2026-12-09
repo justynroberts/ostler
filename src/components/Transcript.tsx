@@ -75,7 +75,7 @@ export function Transcript({ items, draft, running }: { items: Item[]; draft: st
             case 'user':
               return (
                 <div key={i} className="pt-2">
-                  <p className="text-xs text-muted">You, with {list(item.servers)}</p>
+                  <p className="text-xs text-muted">{item.added ? 'You, added while it was working' : `You, with ${list(item.servers)}`}</p>
                   <p className="mt-0.5 whitespace-pre-wrap font-medium">{item.text}</p>
                 </div>
               );

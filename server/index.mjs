@@ -7,10 +7,11 @@ import fsp from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import { spawn, execFile } from 'node:child_process';
+import { randomUUID } from 'node:crypto';
 import { fileURLToPath } from 'node:url';
 import { inspect } from './mcp.mjs';
 import { begin, finish, refreshIfNeeded } from './oauth.mjs';
-import { buildArgs, buildMcpConfig, extractServers, isValidName, mapRegistry } from './claude.mjs';
+import { buildArgs, buildMcpConfig, extractServers, isValidName, mapRegistry, runTracker, userMessage } from './claude.mjs';
 
 const ROOT = path.dirname(path.dirname(fileURLToPath(import.meta.url)));
 const DIST = path.join(ROOT, 'dist');
@@ -142,6 +143,19 @@ async function discover(cwd) {
   return found;
 }
 
+// Runs in progress, so text can be added to one while it works.
+const runs = new Map();
+
+async function addToRun(req, res) {
+  const body = await readBody(req);
+  const text = String(body.text || '').trim();
+  if (!text) return send(res, 400, { error: 'Type a message first.' });
+  const run = runs.get(String(body.runId || ''));
+  if (!run || !run.open()) return send(res, 409, { error: 'That run has already finished.' });
+  run.write(text);
+  return send(res, 200, { ok: true });
+}
+
 async function chat(req, res) {
   const body = await readBody(req);
   const prompt = String(body.prompt || '').trim();
@@ -185,7 +199,8 @@ async function chat(req, res) {
     'x-accel-buffering': 'no',
   });
   const emit = (obj) => res.write(JSON.stringify(obj) + '\n');
-  emit({ type: 'pane_start', servers: servers.map((s) => s.name), args: args.filter((a) => a !== configPath) });
+  const runId = randomUUID();
+  emit({ type: 'pane_start', runId, servers: servers.map((s) => s.name), args: args.filter((a) => a !== configPath) });
 
   const env = { ...process.env };
   delete env.CLAUDECODE;
@@ -193,7 +208,39 @@ async function chat(req, res) {
 
   const child = spawn(CLAUDE_BIN, args, { cwd, env, stdio: ['pipe', 'pipe', 'pipe'] });
   let finished = false;
-  const cleanup = () => fsp.rm(tmpDir, { recursive: true, force: true }).catch(() => {});
+  const cleanup = () => {
+    runs.delete(runId);
+    clearTimeout(lateTimer);
+    return fsp.rm(tmpDir, { recursive: true, force: true }).catch(() => {});
+  };
+
+  // stdin stays open so text can be added. It closes, and claude exits, once a
+  // result arrives with nothing left unread.
+  const tracker = runTracker();
+  let lateTimer;
+  const closeInput = () => {
+    if (!child.stdin.writableEnded) child.stdin.end();
+  };
+  runs.set(runId, {
+    open: () => !finished && !child.stdin.writableEnded,
+    write: (text) => {
+      tracker.sent();
+      child.stdin.write(userMessage(text));
+    },
+  });
+  const watch = (line) => {
+    clearTimeout(lateTimer);
+    let event;
+    try {
+      event = JSON.parse(line);
+    } catch {
+      return;
+    }
+    if (tracker.saw(event)) closeInput();
+    // A result with a message still unread: claude should start another turn
+    // for it. If it never does, do not leave the run hanging.
+    else if (event.type === 'result') lateTimer = setTimeout(closeInput, 20_000);
+  };
 
   child.on('error', (err) => {
     finished = true;
@@ -209,7 +256,8 @@ async function chat(req, res) {
   });
 
   child.stdin.on('error', () => {});
-  child.stdin.end(prompt);
+  tracker.sent();
+  child.stdin.write(userMessage(prompt));
 
   let buffer = '';
   child.stdout.setEncoding('utf8');
@@ -219,7 +267,9 @@ async function chat(req, res) {
     while ((nl = buffer.indexOf('\n')) >= 0) {
       const line = buffer.slice(0, nl).trim();
       buffer = buffer.slice(nl + 1);
-      if (line) res.write(line + '\n');
+      if (!line) continue;
+      res.write(line + '\n');
+      watch(line);
     }
   });
 
@@ -387,6 +437,7 @@ const server = http.createServer(async (req, res) => {
         return send(res, 502, { error: `Could not reach the MCP Registry. ${err.message || ''}`.trim() });
       }
     }
+    if (url.pathname === '/api/chat/add' && req.method === 'POST') return await addToRun(req, res);
     if (url.pathname === '/api/chat' && req.method === 'POST') return await chat(req, res);
     if (url.pathname.startsWith('/api/')) return send(res, 404, { error: 'Unknown endpoint' });
 

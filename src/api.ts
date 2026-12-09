@@ -53,6 +53,9 @@ export interface ChatRequest {
   enabled: string[];
 }
 
+/** Adds a message to a run that is still working. Throws if it has already finished. */
+export const addToRun = (runId: string, text: string) => post('/api/chat/add', { runId, text }).then((r) => json<{ ok: true }>(r));
+
 /** Runs one turn and hands each stream-json event to onEvent as it arrives. */
 export async function chat(
   body: ChatRequest,

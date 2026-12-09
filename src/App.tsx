@@ -69,6 +69,8 @@ export function App() {
   const [seenTools, setSeenTools] = useState<string[]>([]);
   const noteCount = useCallback((name: string, count: number) => setToolCounts((c) => ({ ...c, [name]: count })), []);
   const abortRef = useRef<AbortController | null>(null);
+  // The run in progress and the session it belongs to, for adding text to it.
+  const runRef = useRef<{ runId: string; sid: string } | null>(null);
   const composer = useRef<ComposerHandle>(null);
 
   useEffect(() => {
@@ -179,6 +181,27 @@ export function App() {
 
   const stop = useCallback(() => abortRef.current?.abort(), []);
 
+  const setModel = (model: string) => {
+    if (state) saveSettings({ ...state.settings, model });
+  };
+
+  // Text typed while a run is working goes into that run. claude reads it when
+  // the step it is on finishes, usually at the next tool call.
+  const addToRun = async (text: string) => {
+    const run = runRef.current;
+    try {
+      if (!run) throw new Error('The run has not started yet.');
+      await api.addToRun(run.runId, text);
+      setSessions((prev) =>
+        prev.map((s) => (s.id === run.sid ? { ...s, items: [...s.items, { kind: 'user', text, servers: [], added: true }], updated: Date.now() } : s)),
+      );
+    } catch {
+      // Too late or too early for this run: hand the text back rather than lose it.
+      composer.current?.restore(text);
+      setNotice('That could not be added to the run. It is back in the message box, so send it when the run ends.');
+    }
+  };
+
   const send = async (prompt: string) => {
     if (running || !state) return;
     const enabled = servers.filter((s) => s.enabled).map((s) => s.name);
@@ -205,6 +228,9 @@ export function App() {
 
     const onEvent = (ev: Record<string, any>) => {
       switch (ev.type) {
+        case 'pane_start':
+          if (ev.runId) runRef.current = { runId: ev.runId, sid };
+          break;
         case 'system':
           if (ev.subtype === 'init') {
             if (Array.isArray(ev.mcp_servers)) {
@@ -237,7 +263,7 @@ export function App() {
         }
         case 'user': {
           const content = ev.message?.content;
-          if (!Array.isArray(content)) break;
+          if (ev.isReplay || !Array.isArray(content)) break;
           for (const block of content) {
             if (block.type !== 'tool_result') continue;
             patch((s) => ({
@@ -287,6 +313,7 @@ export function App() {
       setRunning(false);
       setDraft('');
       abortRef.current = null;
+      runRef.current = null;
     }
   };
 
@@ -434,6 +461,9 @@ export function App() {
           running={running}
           disabled={!state}
           onSend={send}
+          onAdd={addToRun}
+          model={state?.settings.model ?? ''}
+          onModel={setModel}
           onStop={stop}
         />
       </main>

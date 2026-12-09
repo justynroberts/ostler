@@ -34,13 +34,17 @@ export function buildMcpConfig(servers) {
 const PERMISSION_MODES = new Set(['default', 'acceptEdits', 'bypassPermissions']);
 
 /**
- * Arguments for one turn. The prompt goes in on stdin, so the variadic
- * --allowedTools flag can safely sit last.
+ * Arguments for one run. Messages go in on stdin as stream-json, so more can be
+ * added while it runs and the variadic --allowedTools flag can safely sit last.
+ * --replay-user-messages makes claude echo each message when it takes it in,
+ * which is how the backend knows nothing is still waiting to be read.
  */
 export function buildArgs({ configPath, servers, sessionId, model, permissionMode, builtins }) {
   const args = [
     '-p',
+    '--input-format', 'stream-json',
     '--output-format', 'stream-json',
+    '--replay-user-messages',
     '--verbose',
     '--include-partial-messages',
     '--strict-mcp-config',
@@ -54,6 +58,33 @@ export function buildArgs({ configPath, servers, sessionId, model, permissionMod
   if (!builtins) args.push('--tools', '');
   if (servers.length) args.push('--allowedTools', ...servers.map((s) => `mcp__${s.name}`));
   return args;
+}
+
+/** One line of stream-json input: a user message. */
+export function userMessage(text) {
+  return JSON.stringify({ type: 'user', message: { role: 'user', content: [{ type: 'text', text: String(text) }] } }) + '\n';
+}
+
+/**
+ * Keeps count of messages written to a run that claude has not yet taken in.
+ * A run is over when a result arrives with nothing waiting; a message that
+ * arrived too late for the turn in progress starts another turn instead.
+ */
+export function runTracker() {
+  let waiting = 0;
+  return {
+    sent() {
+      waiting++;
+    },
+    /** Feed every stdout event. Returns true when stdin should now be closed. */
+    saw(event) {
+      if (event?.type === 'user' && event.isReplay) waiting = Math.max(0, waiting - 1);
+      return event?.type === 'result' && waiting === 0;
+    },
+    get waiting() {
+      return waiting;
+    },
+  };
 }
 
 const cleanName = (s) => s.replace(/[^A-Za-z0-9_-]/g, '_').replace(/^_+|_+$/g, '').slice(0, 48) || 'server';

@@ -1,5 +1,8 @@
 import { forwardRef, useEffect, useImperativeHandle, useRef, useState } from 'react';
-import { Send, Square } from 'iconoir-react';
+import { Plus, Send, Square } from 'iconoir-react';
+
+// Aliases claude resolves to the latest model of each family.
+const MODELS = ['fable', 'opus', 'sonnet', 'haiku'];
 
 interface Props {
   enabled: string[];
@@ -7,20 +10,32 @@ interface Props {
   running: boolean;
   disabled: boolean;
   onSend: (text: string) => void;
+  /** Adds text to the run in progress. */
+  onAdd: (text: string) => void;
+  model: string;
+  onModel: (model: string) => void;
   onStop: () => void;
 }
 
 export interface ComposerHandle {
   focus: () => void;
+  /** Puts text back in the box, for a message that could not be delivered. */
+  restore: (text: string) => void;
 }
 
 export const Composer = forwardRef<ComposerHandle, Props>(function Composer(
-  { enabled, builtins, running, disabled, onSend, onStop },
+  { enabled, builtins, running, disabled, onSend, onAdd, model, onModel, onStop },
   ref,
 ) {
   const [text, setText] = useState('');
   const area = useRef<HTMLTextAreaElement>(null);
-  useImperativeHandle(ref, () => ({ focus: () => area.current?.focus() }));
+  useImperativeHandle(ref, () => ({
+    focus: () => area.current?.focus(),
+    restore: (value) => {
+      setText((current) => (current.trim() ? `${value}\n${current}` : value));
+      area.current?.focus();
+    },
+  }));
 
   useEffect(() => {
     const el = area.current;
@@ -31,14 +46,16 @@ export const Composer = forwardRef<ComposerHandle, Props>(function Composer(
 
   const submit = () => {
     const value = text.trim();
-    if (!value || running || disabled) return;
-    onSend(value);
+    if (!value || disabled) return;
+    if (running) onAdd(value);
+    else onSend(value);
     setText('');
   };
 
   return (
     <div className="border-t border-line px-5 pb-4 pt-3 md:px-8">
-      <p className="mb-2 text-xs text-muted" aria-live="polite">
+      <div className="mb-2 flex items-center gap-3">
+      <p className="min-w-0 flex-1 text-xs text-muted" aria-live="polite">
         Next turn loads{' '}
         {enabled.length ? (
           enabled.map((name, i) => (
@@ -52,6 +69,26 @@ export const Composer = forwardRef<ComposerHandle, Props>(function Composer(
         )}
         {builtins ? '.' : ', with built-in tools off.'}
       </p>
+        <label htmlFor="model" className="sr-only">
+          Model
+        </label>
+        <select
+          id="model"
+          className="shrink-0 rounded-control border border-line bg-sunken px-2 py-1 text-xs text-text disabled:cursor-not-allowed disabled:opacity-50"
+          value={model}
+          disabled={running || disabled}
+          title={running ? 'The model is fixed while a run is working' : 'Model for the next turn'}
+          onChange={(e) => onModel(e.target.value)}
+        >
+          <option value="">Default model</option>
+          {MODELS.map((m) => (
+            <option key={m} value={m}>
+              {m}
+            </option>
+          ))}
+          {model && !MODELS.includes(model) && <option value={model}>{model}</option>}
+        </select>
+      </div>
       <div className="flex items-end gap-2">
         <label htmlFor="composer" className="sr-only">
           Message
@@ -62,7 +99,7 @@ export const Composer = forwardRef<ComposerHandle, Props>(function Composer(
           className="field min-h-[44px] flex-1 resize-none text-base"
           rows={1}
           value={text}
-          placeholder="Ask something that needs the servers you switched on"
+          placeholder={running ? 'Add to this run. It is read when the current step finishes' : 'Ask something that needs the servers you switched on'}
           onChange={(e) => setText(e.target.value)}
           onKeyDown={(e) => {
             if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) {
@@ -73,10 +110,16 @@ export const Composer = forwardRef<ComposerHandle, Props>(function Composer(
           autoFocus
         />
         {running ? (
-          <button className="btn min-h-[44px] px-4" onClick={onStop} title="Esc">
-            <Square width={16} height={16} strokeWidth={1.8} aria-hidden />
-            Stop run
-          </button>
+          <>
+            <button className="btn btn-primary min-h-[44px] px-4" onClick={submit} disabled={!text.trim() || disabled}>
+              <Plus width={16} height={16} strokeWidth={1.8} aria-hidden />
+              Add to run
+            </button>
+            <button className="btn min-h-[44px] px-4" onClick={onStop} title="Esc">
+              <Square width={16} height={16} strokeWidth={1.8} aria-hidden />
+              Stop run
+            </button>
+          </>
         ) : (
           <button className="btn btn-primary min-h-[44px] px-4" onClick={submit} disabled={!text.trim() || disabled}>
             <Send width={16} height={16} strokeWidth={1.8} aria-hidden />

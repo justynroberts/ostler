@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { buildArgs, buildMcpConfig, extractServers, isValidName } from './claude.mjs';
+import { buildArgs, buildMcpConfig, extractServers, isValidName, runTracker, userMessage } from './claude.mjs';
 
 const stdio = { name: 'dash0', config: { command: 'npx', args: ['-y', 'dash0-mcp'], env: { TOKEN: 'x' } } };
 const http = { name: 'pagerduty', config: { type: 'http', url: 'https://mcp.pagerduty.com/mcp', headers: { Authorization: 'Token abc' } } };
@@ -38,4 +38,39 @@ test('extracts servers from ~/.claude.json style files', () => {
     'claude.json',
   );
   assert.deepEqual(found.map((f) => f.name), ['a', 'b_c']);
+});
+
+test('a run takes its messages as stream-json so more can be added', () => {
+  const args = buildArgs({ configPath: '/tmp/x.json', servers: [], builtins: true });
+  assert.deepEqual(args.slice(args.indexOf('--input-format'), args.indexOf('--input-format') + 2), ['--input-format', 'stream-json']);
+  assert.ok(args.includes('--replay-user-messages'));
+  assert.deepEqual(JSON.parse(userMessage('hi')), { type: 'user', message: { role: 'user', content: [{ type: 'text', text: 'hi' }] } });
+});
+
+test('a run ends on a result only when every message has been taken in', () => {
+  const replay = { type: 'user', isReplay: true };
+  const toolResult = { type: 'user', message: { content: [{ type: 'tool_result' }] } };
+
+  const plain = runTracker();
+  plain.sent();
+  assert.equal(plain.saw(replay), false);
+  assert.equal(plain.saw({ type: 'result' }), true);
+
+  // Added mid-run and read at a tool boundary: still one result, and it ends the run.
+  const steered = runTracker();
+  steered.sent();
+  steered.saw(replay);
+  steered.sent();
+  assert.equal(steered.saw(toolResult), false);
+  steered.saw(replay);
+  assert.equal(steered.saw({ type: 'result' }), true);
+
+  // Added too late for the turn: the first result must not end the run.
+  const late = runTracker();
+  late.sent();
+  late.saw(replay);
+  late.sent();
+  assert.equal(late.saw({ type: 'result' }), false);
+  late.saw(replay);
+  assert.equal(late.saw({ type: 'result' }), true);
 });
