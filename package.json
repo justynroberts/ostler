@@ -9,7 +9,10 @@
     "serve": "node server/index.mjs",
     "dev": "concurrently -k -n api,web \"node --watch server/index.mjs\" \"vite\"",
     "build": "tsc --noEmit && vite build",
-    "test": "node --test server/claude.test.mjs server/mcp.test.mjs server/oauth.test.mjs"
+    "test": "node --test server/claude.test.mjs server/mcp.test.mjs server/oauth.test.mjs",
+    "app": "vite build && electron .",
+    "app:build": "npm run build && electron-builder --mac dir --universal --publish never",
+    "release": "scripts/release.sh"
   },
   "dependencies": {
     "@fontsource-variable/hanken-grotesk": "^5.1.0",
@@ -28,9 +31,40 @@
     "@vitejs/plugin-react": "^4.3.3",
     "autoprefixer": "^10.4.20",
     "concurrently": "^9.1.0",
+    "electron": "^45.7.0",
+    "electron-builder": "^26.18.0",
     "postcss": "^8.4.49",
     "tailwindcss": "^3.4.15",
     "typescript": "^5.6.3",
     "vite": "^5.4.11"
+  },
+  "main": "electron/main.mjs",
+  "author": "Justyn Roberts",
+  "license": "MIT",
+  "build": {
+    "appId": "com.fintonlabs.pane",
+    "productName": "Pane",
+    "files": [
+      "dist/**/*",
+      "server/*.mjs",
+      "!server/*.test.mjs",
+      "electron/**/*",
+      "package.json",
+      "!node_modules/**/*"
+    ],
+    "directories": {
+      "output": "release",
+      "buildResources": "build"
+    },
+    "mac": {
+      "category": "public.app-category.developer-tools",
+      "icon": "build/icon.icns",
+      "hardenedRuntime": true,
+      "gatekeeperAssess": false,
+      "entitlements": "build/entitlements.mac.plist",
+      "entitlementsInherit": "build/entitlements.mac.plist",
+      "notarize": false,
+      "minimumSystemVersion": "12.0"
+    }
   }
 }

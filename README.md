@@ -5,7 +5,16 @@ runs a fresh `claude -p` with exactly the servers you have switched on and
 nothing from your global config (`--strict-mcp-config`), then resumes the same
 session so the conversation carries on.
 
-## Run it
+## Get the Mac app
+
+Download the disk image from the [latest release](https://github.com/justynroberts/pane/releases/latest),
+open it and drag Pane to Applications. It is signed and notarised, runs on Apple silicon and Intel
+(macOS 12 or later), and needs Claude Code installed and signed in (`claude` works in your terminal).
+Node is not needed.
+
+The app and the command-line version below share the same servers and settings.
+
+## Run it from source
 
 Needs Node 20+ and Claude Code installed and signed in (`claude` works in your terminal).
 
