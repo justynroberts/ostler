@@ -485,7 +485,21 @@ export function App() {
         onNeedsAuth={flagNeedsAuth}
         onSignIn={signIn}
       />
-      {state && <SettingsDialog open={settingsOpen} settings={state.settings} onClose={() => setSettingsOpen(false)} onSave={saveSettings} />}
+      {state && (
+        <SettingsDialog
+          open={settingsOpen}
+          settings={state.settings}
+          onClose={() => setSettingsOpen(false)}
+          onSave={saveSettings}
+          servers={servers}
+          home={state.home}
+          onImport={(next, settings) => {
+            commitServers(next);
+            if (settings) saveSettings(settings);
+            setStatus({});
+          }}
+        />
+      )}
     </div>
   );
 }

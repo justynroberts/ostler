@@ -1,21 +1,61 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import * as Dialog from '@radix-ui/react-dialog';
 import * as Switch from '@radix-ui/react-switch';
-import { Xmark } from 'iconoir-react';
-import type { PermissionMode, Settings } from '../types';
+import { Download, Upload, Xmark } from 'iconoir-react';
+import type { McpServer, PermissionMode, Settings } from '../types';
+import { applyBundle, describeBundle, makeBundle, readBundle, type Bundle } from '../bundle';
 
 interface Props {
   open: boolean;
   settings: Settings;
   onClose: () => void;
   onSave: (settings: Settings) => void;
+  servers: McpServer[];
+  home: string;
+  /** Applies an imported setup. Settings are null when the file had none. */
+  onImport: (servers: McpServer[], settings: Settings | null) => void;
 }
 
-export function SettingsDialog({ open, settings, onClose, onSave }: Props) {
+export function SettingsDialog({ open, settings, onClose, onSave, servers, home, onImport }: Props) {
   const [draft, setDraft] = useState(settings);
+  const [pending, setPending] = useState<{ file: string; bundle: Bundle } | null>(null);
+  const [problem, setProblem] = useState('');
+  const picker = useRef<HTMLInputElement>(null);
   useEffect(() => {
     if (open) setDraft(settings);
+    else {
+      setPending(null);
+      setProblem('');
+    }
   }, [open, settings]);
+
+  const exportSetup = () => {
+    const url = URL.createObjectURL(new Blob([makeBundle(servers, settings, home)], { type: 'application/json' }));
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = `pane-setup-${new Date().toISOString().slice(0, 10)}.json`;
+    link.click();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+  };
+
+  const pick = async (file: File | undefined) => {
+    setProblem('');
+    setPending(null);
+    if (!file) return;
+    try {
+      const bundle = readBundle(await file.text());
+      if (!bundle.servers.length && !bundle.settings) throw new Error('That file has no servers or settings in it.');
+      setPending({ file: file.name, bundle });
+    } catch (e) {
+      setProblem((e as Error).message);
+    }
+  };
+
+  const apply = (mode: 'add' | 'replace') => {
+    if (!pending) return;
+    onImport(applyBundle(servers, pending.bundle, mode), pending.bundle.settings);
+    onClose();
+  };
 
   return (
     <Dialog.Root open={open} onOpenChange={(o) => !o && onClose()}>
@@ -75,6 +115,55 @@ export function SettingsDialog({ open, settings, onClose, onSave }: Props) {
               <button type="submit" className="btn btn-primary">Save settings</button>
             </div>
           </form>
+
+          <div className="mt-5 border-t border-line pt-4">
+            <h3 className="text-sm font-medium">Whole setup</h3>
+            <p className="hint">Every server, its set and switch, and the run settings above, as one file.</p>
+            <div className="mt-2 flex flex-wrap gap-2">
+              <button type="button" className="btn" onClick={exportSetup}>
+                <Download width={16} height={16} strokeWidth={1.8} aria-hidden />
+                Export to a file
+              </button>
+              <button type="button" className="btn" onClick={() => picker.current?.click()}>
+                <Upload width={16} height={16} strokeWidth={1.8} aria-hidden />
+                Import from a file
+              </button>
+              <input
+                ref={picker}
+                type="file"
+                accept=".json,application/json"
+                className="sr-only"
+                tabIndex={-1}
+                aria-label="Setup file to import"
+                onChange={(e) => {
+                  pick(e.target.files?.[0]);
+                  e.target.value = '';
+                }}
+              />
+            </div>
+            <p className="hint">
+              The file holds any tokens you typed into headers or env vars, so treat it like a password. Sign-ins are left out and
+              are asked for again.
+            </p>
+            {problem && <p role="alert" className="mt-2 text-sm text-danger">{problem}</p>}
+            {pending && (
+              <div className="mt-3 rounded-control border border-line bg-sunken p-3" role="group" aria-label="Import this setup">
+                <p className="text-sm">
+                  <span className="font-medium">{pending.file}</span> has {describeBundle(pending.bundle)}.
+                  {pending.bundle.skipped > 0 && ` ${pending.bundle.skipped} unusable ${pending.bundle.skipped === 1 ? 'entry was' : 'entries were'} left out.`}
+                </p>
+                <p className="hint">
+                  Adding keeps your {servers.length} {servers.length === 1 ? 'server' : 'servers'} and updates any with the same name.
+                  Replacing removes yours first.{pending.bundle.settings ? ' Either way the run settings come from the file.' : ''}
+                </p>
+                <div className="mt-2 flex flex-wrap gap-2">
+                  <button type="button" className="btn btn-primary" onClick={() => apply('add')}>Add to mine</button>
+                  <button type="button" className="btn" onClick={() => apply('replace')}>Replace mine</button>
+                  <button type="button" className="btn btn-quiet" onClick={() => setPending(null)}>Cancel</button>
+                </div>
+              </div>
+            )}
+          </div>
         </Dialog.Content>
       </Dialog.Portal>
     </Dialog.Root>

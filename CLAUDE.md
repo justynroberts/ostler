@@ -40,6 +40,11 @@ Things that are deliberate and easy to break:
   `result` with every written message already echoed back (`--replay-user-messages`). A message
   claude reads at a tool boundary joins the current turn (one result); one that arrives after the
   last step starts a second turn in the same process (two results). Break this and runs hang.
+- Every write to `state.json` goes through `updateState()` in `server/index.mjs`, which serialises
+  changes and writes by rename. The UI sends servers and settings saves together; a bare
+  read-then-write there interleaves and corrupts the file, which `readState()` then treats as empty.
+- `src/bundle.ts` is the whole-setup export and import (Run settings). It is browser-side on
+  purpose: the browser never holds sign-in tokens, so an export cannot leak them.
 - Tokens never reach the browser. `publicServers()` strips `auth`; `cleanServers()` carries tokens
   over by id when the UI saves the list back, and drops them if the URL changed.
 - The backend can start programs, so it binds to 127.0.0.1 and `isLocalRequest()` rejects other

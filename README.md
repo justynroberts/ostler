@@ -41,6 +41,7 @@ Safari use File > Add to Dock.
 - After each turn the rail says which servers connected, failed, or need sign-in.
 - The model picker beside the message box sets the model for the next turn: your Claude Code default, or fable, opus, sonnet or haiku. A full model ID can be set under Run settings.
 - While a run is working you can keep typing. "Add to run" sends the text into that run, and claude reads it when the step it is on finishes, usually at the next tool call. If the run was already writing its answer, your text becomes the next turn straight after.
+- Run settings has "Whole setup": export every server, set, switch and run setting to one file, and import one on another Mac or to swap between setups. Importing can add to what you have or replace it. A `.mcp.json` imports too, as servers only.
 - Option+N starts a new session. Esc stops a run.
 
 ## Adding servers

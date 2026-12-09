@@ -38,7 +38,26 @@ async function readState() {
 async function writeState(state) {
   await fsp.mkdir(DATA_DIR, { recursive: true, mode: 0o700 });
   // Server definitions can hold tokens, so keep the file private to this user.
-  await fsp.writeFile(STATE_FILE, JSON.stringify(state, null, 2), { mode: 0o600 });
+  // Written beside the real file and renamed over it, so a reader or a crash
+  // never sees half a file.
+  const tmp = `${STATE_FILE}.${process.pid}.tmp`;
+  await fsp.writeFile(tmp, JSON.stringify(state, null, 2), { mode: 0o600 });
+  await fsp.rename(tmp, STATE_FILE);
+}
+
+// Every change to the state file goes through here, one at a time. The browser
+// often sends two saves together (servers and settings), and unserialised they
+// each read the old file and the later write undoes the earlier one.
+let stateQueue = Promise.resolve();
+function updateState(change) {
+  const run = stateQueue.then(async () => {
+    const state = await readState();
+    await change(state);
+    await writeState(state);
+    return state;
+  });
+  stateQueue = run.catch(() => {});
+  return run;
 }
 
 function send(res, status, body) {
@@ -107,7 +126,10 @@ async function withAuth(state, target) {
     const fresh = await refreshIfNeeded(target.auth);
     if (fresh !== target.auth) {
       target.auth = fresh;
-      await writeState(state);
+      await updateState((latest) => {
+        const same = latest.servers.find((s) => s.id === target.id);
+        if (same) same.auth = fresh;
+      });
     }
   } catch {
     /* refresh failed: try the old token, and the server will say if it wants a new sign-in */
@@ -342,9 +364,10 @@ const server = http.createServer(async (req, res) => {
       });
     }
     if (url.pathname === '/api/servers' && req.method === 'PUT') {
-      const state = await readState();
-      state.servers = cleanServers((await readBody(req)).servers, state.servers);
-      await writeState(state);
+      const { servers } = await readBody(req);
+      const state = await updateState((s) => {
+        s.servers = cleanServers(servers, s.servers);
+      });
       return send(res, 200, { servers: publicServers(state.servers) });
     }
     if (url.pathname === '/api/oauth/start' && req.method === 'POST') {
@@ -362,11 +385,11 @@ const server = http.createServer(async (req, res) => {
       }
     }
     if (url.pathname === '/api/oauth/signout' && req.method === 'POST') {
-      const state = await readState();
       const { name } = await readBody(req);
-      const target = state.servers.find((s) => s.name === name);
-      if (target) delete target.auth;
-      await writeState(state);
+      const state = await updateState((s) => {
+        const target = s.servers.find((x) => x.name === name);
+        if (target) delete target.auth;
+      });
       return send(res, 200, { servers: publicServers(state.servers) });
     }
     if (url.pathname === '/oauth/callback' && req.method === 'GET') {
@@ -378,26 +401,27 @@ const server = http.createServer(async (req, res) => {
       pendingSignIns.delete(url.searchParams.get('state'));
       try {
         const auth = await finish(waiting.pending, code);
-        const state = await readState();
-        const target = state.servers.find((s) => s.id === waiting.id);
+        let target;
+        await updateState((s) => {
+          target = s.servers.find((x) => x.id === waiting.id);
+          if (target) target.auth = auth;
+        });
         if (!target) return page(res, 404, 'Server removed', 'That server is no longer in Pane, so the sign-in was discarded.');
-        target.auth = auth;
-        await writeState(state);
         return page(res, 200, `Signed in to ${target.name}`, 'You can close this tab and go back to Pane.');
       } catch (err) {
         return page(res, 502, 'Sign-in did not complete', err.message);
       }
     }
     if (url.pathname === '/api/settings' && req.method === 'PUT') {
-      const state = await readState();
       const next = (await readBody(req)).settings || {};
-      state.settings = {
-        model: String(next.model || '').trim(),
-        cwd: String(next.cwd || os.homedir()).trim(),
-        permissionMode: ['default', 'acceptEdits', 'bypassPermissions'].includes(next.permissionMode) ? next.permissionMode : 'default',
-        builtins: next.builtins !== false,
-      };
-      await writeState(state);
+      const state = await updateState((s) => {
+        s.settings = {
+          model: String(next.model || '').trim(),
+          cwd: String(next.cwd || os.homedir()).trim(),
+          permissionMode: ['default', 'acceptEdits', 'bypassPermissions'].includes(next.permissionMode) ? next.permissionMode : 'default',
+          builtins: next.builtins !== false,
+        };
+      });
       return send(res, 200, { settings: state.settings });
     }
     if (url.pathname === '/api/discover' && req.method === 'GET') {
