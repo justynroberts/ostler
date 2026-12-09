@@ -255,6 +255,19 @@ body {
   transform: translateX(16px);
 }
 
+.switch-sm {
+  width: 32px;
+  height: 18px;
+}
+.switch-sm .switch-thumb {
+  width: 14px;
+  height: 14px;
+  margin-left: 1px;
+}
+.switch-sm[data-state='checked'] .switch-thumb {
+  transform: translateX(14px);
+}
+
 /* Dialog */
 .dialog-overlay {
   position: fixed;

@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { ChatPlusIn, Menu, Settings as SettingsIcon, WarningTriangle, Xmark } from 'iconoir-react';
+import { ChatPlusIn, Settings as SettingsIcon, SidebarExpand, WarningTriangle } from 'iconoir-react';
 import * as api from './api';
 import { ordered, type AppState, type Item, type McpConfig, type McpServer, type Session, type Settings } from './types';
 import { Rail } from './components/Rail';
@@ -39,6 +39,31 @@ export function App() {
   const [dialog, setDialog] = useState<{ editing: McpServer | null } | null>(null);
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [railOpen, setRailOpen] = useState(false);
+  const [railHidden, setRailHidden] = useState(() => {
+    try {
+      return localStorage.getItem('pane.railHidden') === '1';
+    } catch {
+      return false;
+    }
+  });
+  const setHidden = useCallback((hidden: boolean) => {
+    setRailHidden(hidden);
+    setRailOpen(false);
+    try {
+      localStorage.setItem('pane.railHidden', hidden ? '1' : '0');
+    } catch {
+      /* lasts for this visit only */
+    }
+  }, []);
+  const hideRail = useCallback(() => {
+    if (window.matchMedia('(min-width: 768px)').matches) setHidden(true);
+    else setRailOpen(false);
+  }, [setHidden]);
+  // On a wide window this un-hides the rail; on a narrow one it opens it as an overlay.
+  const showRail = useCallback(() => {
+    if (window.matchMedia('(min-width: 768px)').matches) setHidden(false);
+    else setRailOpen(true);
+  }, [setHidden]);
   const [toolsFor, setToolsFor] = useState<McpServer | null>(null);
   const [toolCounts, setToolCounts] = useState<Record<string, number>>({});
   const [seenTools, setSeenTools] = useState<string[]>([]);
@@ -285,11 +310,15 @@ export function App() {
       } else if (e.code === 'KeyN') {
         e.preventDefault();
         newSession();
+      } else if (e.code === 'KeyB') {
+        e.preventDefault();
+        if (railHidden) showRail();
+        else hideRail();
       }
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [servers, groups, toggle, toggleSet, allOff, newSession, running, stop, dialog, settingsOpen, toolsFor]);
+  }, [servers, groups, toggle, toggleSet, allOff, newSession, running, stop, dialog, settingsOpen, toolsFor, railHidden, showRail, hideRail]);
 
   if (loadError) {
     return (
@@ -306,7 +335,7 @@ export function App() {
 
   return (
     <div className="flex h-[100dvh] gap-3 p-3">
-      <div className={`${railOpen ? 'fixed inset-3 z-20 flex' : 'hidden'} md:static md:flex md:w-[312px] md:shrink-0`}>
+      <div className={`${railOpen ? 'fixed inset-3 z-20 flex' : 'hidden'} ${railHidden ? '' : 'md:static md:flex md:w-[272px] md:shrink-0'}`}>
         <div className="relative h-full w-full">
           {state ? (
             <Rail
@@ -323,21 +352,20 @@ export function App() {
               onAdd={() => setDialog({ editing: null })}
               onEdit={(server) => setDialog({ editing: server })}
               onRemove={(id) => commitServers(servers.filter((s) => s.id !== id))}
+              onHide={hideRail}
             />
           ) : (
             <div className="glass working h-full rounded-panel" aria-busy="true" aria-label="Loading servers" />
           )}
-          <button className="icon-btn absolute right-2 top-2 md:hidden" onClick={() => setRailOpen(false)} aria-label="Close server list">
-            <Xmark width={20} height={20} strokeWidth={1.8} aria-hidden />
-          </button>
         </div>
       </div>
 
       <main className="glass flex min-w-0 flex-1 flex-col rounded-panel">
         <header className="flex items-center gap-2 border-b border-line px-5 py-2.5 md:px-8">
-          <button className="btn md:hidden" onClick={() => setRailOpen(true)}>
-            <Menu width={16} height={16} strokeWidth={1.8} aria-hidden />
+          <button className={`btn ${railHidden ? '' : 'md:hidden'}`} onClick={showRail} title="Show the server list (Option B)">
+            <SidebarExpand width={16} height={16} strokeWidth={1.8} aria-hidden />
             Servers
+            <span className="tabular-nums text-muted">{enabledNames.length}</span>
           </button>
           <label htmlFor="session" className="sr-only">Session</label>
           <select
@@ -388,6 +416,8 @@ export function App() {
                 <dd className="text-muted">Switch a whole set on or off</dd>
                 <dt><span className="kbd">⌥0</span></dt>
                 <dd className="text-muted">Switch every server off</dd>
+                <dt><span className="kbd">⌥B</span></dt>
+                <dd className="text-muted">Hide or show the server list</dd>
                 <dt><span className="kbd">⌥N</span></dt>
                 <dd className="text-muted">Start a new session</dd>
                 <dt><span className="kbd">Esc</span></dt>
