@@ -11,6 +11,7 @@ import { randomUUID } from 'node:crypto';
 import { fileURLToPath } from 'node:url';
 import { inspect } from './mcp.mjs';
 import { begin, finish, refreshIfNeeded } from './oauth.mjs';
+import { DEFAULT_OTLP, cleanOtlp, publicOtlp, sendTraces } from './otlp.mjs';
 import { buildArgs, buildMcpConfig, extractServers, isValidName, mapRegistry, runTracker, userMessage } from './claude.mjs';
 
 const ROOT = path.dirname(path.dirname(fileURLToPath(import.meta.url)));
@@ -24,12 +25,17 @@ const STATE_FILE = path.join(DATA_DIR, 'state.json');
 const DEFAULT_STATE = {
   servers: [],
   settings: { model: '', cwd: os.homedir(), permissionMode: 'default', builtins: true },
+  otlp: DEFAULT_OTLP,
 };
 
 async function readState() {
   try {
     const raw = JSON.parse(await fsp.readFile(STATE_FILE, 'utf8'));
-    return { servers: raw.servers || [], settings: { ...DEFAULT_STATE.settings, ...(raw.settings || {}) } };
+    return {
+      servers: raw.servers || [],
+      settings: { ...DEFAULT_STATE.settings, ...(raw.settings || {}) },
+      otlp: { ...DEFAULT_OTLP, ...(raw.otlp || {}) },
+    };
   } catch {
     return structuredClone(DEFAULT_STATE);
   }
@@ -220,7 +226,9 @@ async function chat(req, res) {
     'cache-control': 'no-store',
     'x-accel-buffering': 'no',
   });
-  const emit = (obj) => res.write(JSON.stringify(obj) + '\n');
+  // Every event leaves here stamped with when it arrived. claude's own events
+  // carry no times, and the waterfall is built from these.
+  const emit = (obj) => res.write(JSON.stringify({ ...obj, pane_ts: Date.now() }) + '\n');
   const runId = randomUUID();
   emit({ type: 'pane_start', runId, servers: servers.map((s) => s.name), args: args.filter((a) => a !== configPath) });
 
@@ -250,14 +258,8 @@ async function chat(req, res) {
       child.stdin.write(userMessage(text));
     },
   });
-  const watch = (line) => {
+  const watch = (event) => {
     clearTimeout(lateTimer);
-    let event;
-    try {
-      event = JSON.parse(line);
-    } catch {
-      return;
-    }
     if (tracker.saw(event)) closeInput();
     // A result with a message still unread: claude should start another turn
     // for it. If it never does, do not leave the run hanging.
@@ -290,8 +292,16 @@ async function chat(req, res) {
       const line = buffer.slice(0, nl).trim();
       buffer = buffer.slice(nl + 1);
       if (!line) continue;
-      res.write(line + '\n');
-      watch(line);
+      let event;
+      try {
+        event = JSON.parse(line);
+      } catch {
+        res.write(line + '\n');
+        continue;
+      }
+      event.pane_ts = Date.now();
+      res.write(JSON.stringify(event) + '\n');
+      watch(event);
     }
   });
 
@@ -359,6 +369,7 @@ const server = http.createServer(async (req, res) => {
       return send(res, 200, {
         servers: publicServers(state.servers),
         settings: state.settings,
+        otlp: publicOtlp(state.otlp),
         claude: { bin: CLAUDE_BIN, version: await claudeVersion() },
         home: os.homedir(),
       });
@@ -423,6 +434,25 @@ const server = http.createServer(async (req, res) => {
         };
       });
       return send(res, 200, { settings: state.settings });
+    }
+    if (url.pathname === '/api/otlp' && req.method === 'PUT') {
+      const next = (await readBody(req)).otlp || {};
+      const state = await updateState((s) => {
+        s.otlp = cleanOtlp(next, s.otlp);
+      });
+      return send(res, 200, { otlp: publicOtlp(state.otlp) });
+    }
+    if (url.pathname === '/api/otlp/send' && req.method === 'POST') {
+      const body = await readBody(req);
+      const state = await readState();
+      // A draft from the settings dialog ("Send a test") is used as typed, with
+      // "(saved)" header values filled in from what is stored.
+      const target = body.config ? cleanOtlp(body.config, state.otlp) : state.otlp;
+      try {
+        return send(res, 200, await sendTraces(target, body.payload || { resourceSpans: [] }));
+      } catch (err) {
+        return send(res, 502, { error: err.message });
+      }
     }
     if (url.pathname === '/api/discover' && req.method === 'GET') {
       const state = await readState();

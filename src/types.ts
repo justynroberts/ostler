@@ -1,3 +1,5 @@
+import type { Trace } from './trace';
+
 export interface StdioConfig {
   command: string;
   args?: string[];
@@ -39,9 +41,17 @@ export interface Settings {
   builtins: boolean;
 }
 
+/** Where traces go. Header values never reach the browser: stored ones read "Name: (saved)". */
+export interface OtlpSettings {
+  endpoint: string;
+  headers: string;
+  auto: boolean;
+}
+
 export interface AppState {
   servers: McpServer[];
   settings: Settings;
+  otlp: OtlpSettings;
   claude: { bin: string; version: string | null };
   home: string;
 }
@@ -57,7 +67,8 @@ export type Item =
   | { kind: 'assistant'; text: string }
   | { kind: 'tool'; id: string; name: string; input: unknown; result?: string; isError?: boolean }
   | { kind: 'meta'; note?: string; costUsd?: number; ms?: number; turns?: number }
-  | { kind: 'error'; text: string };
+  | { kind: 'error'; text: string }
+  | { kind: 'trace'; trace: Trace };
 
 export interface Session {
   id: string;

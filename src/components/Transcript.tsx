@@ -3,6 +3,8 @@ import ReactMarkdown from 'react-markdown';
 import remarkGfm from 'remark-gfm';
 import { Tools, WarningTriangle } from 'iconoir-react';
 import type { Item } from '../types';
+import type { Trace } from '../trace';
+import { TraceRow } from './Waterfall';
 
 function pretty(value: unknown): string {
   if (typeof value === 'string') {
@@ -51,7 +53,15 @@ function ToolRow({ item, running }: { item: Extract<Item, { kind: 'tool' }>; run
 const list = (names: string[]) =>
   names.length === 0 ? 'no MCP servers' : names.length === 1 ? names[0] : `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]}`;
 
-export function Transcript({ items, draft, running }: { items: Item[]; draft: string; running: boolean }) {
+interface TranscriptProps {
+  items: Item[];
+  draft: string;
+  running: boolean;
+  collector: boolean;
+  onSendTrace: (trace: Trace) => Promise<void>;
+}
+
+export function Transcript({ items, draft, running, collector, onSendTrace }: TranscriptProps) {
   const endRef = useRef<HTMLDivElement>(null);
   const boxRef = useRef<HTMLDivElement>(null);
   const stick = useRef(true);
@@ -87,6 +97,8 @@ export function Transcript({ items, draft, running }: { items: Item[]; draft: st
               );
             case 'tool':
               return <ToolRow key={i} item={item} running={running} />;
+            case 'trace':
+              return <TraceRow key={i} trace={item.trace} collector={collector} onSend={onSendTrace} />;
             case 'error':
               return (
                 <p key={i} role="alert" className="flex items-start gap-2 whitespace-pre-wrap text-sm text-danger">

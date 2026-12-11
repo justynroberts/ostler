@@ -2,7 +2,8 @@ import { useEffect, useRef, useState } from 'react';
 import * as Dialog from '@radix-ui/react-dialog';
 import * as Switch from '@radix-ui/react-switch';
 import { Download, Upload, Xmark } from 'iconoir-react';
-import type { McpServer, PermissionMode, Settings } from '../types';
+import type { McpServer, OtlpSettings, PermissionMode, Settings } from '../types';
+import * as api from '../api';
 import { applyBundle, describeBundle, makeBundle, readBundle, type Bundle } from '../bundle';
 
 interface Props {
@@ -10,24 +11,33 @@ interface Props {
   settings: Settings;
   onClose: () => void;
   onSave: (settings: Settings) => void;
+  otlp: OtlpSettings;
+  /** Rejects with the backend's reason when the collector settings are not usable. */
+  onSaveOtlp: (otlp: OtlpSettings) => Promise<void>;
   servers: McpServer[];
   home: string;
   /** Applies an imported setup. Settings are null when the file had none. */
   onImport: (servers: McpServer[], settings: Settings | null) => void;
 }
 
-export function SettingsDialog({ open, settings, onClose, onSave, servers, home, onImport }: Props) {
+export function SettingsDialog({ open, settings, onClose, onSave, otlp, onSaveOtlp, servers, home, onImport }: Props) {
+  const [otlpDraft, setOtlpDraft] = useState(otlp);
+  const [otlpNote, setOtlpNote] = useState<{ text: string; error: boolean } | null>(null);
+  const [testing, setTesting] = useState(false);
   const [draft, setDraft] = useState(settings);
   const [pending, setPending] = useState<{ file: string; bundle: Bundle } | null>(null);
   const [problem, setProblem] = useState('');
   const picker = useRef<HTMLInputElement>(null);
   useEffect(() => {
-    if (open) setDraft(settings);
-    else {
+    if (open) {
+      setDraft(settings);
+      setOtlpDraft(otlp);
+      setOtlpNote(null);
+    } else {
       setPending(null);
       setProblem('');
     }
-  }, [open, settings]);
+  }, [open, settings, otlp]);
 
   const exportSetup = () => {
     const url = URL.createObjectURL(new Blob([makeBundle(servers, settings, home)], { type: 'application/json' }));
@@ -70,8 +80,18 @@ export function SettingsDialog({ open, settings, onClose, onSave, servers, home,
           </div>
           <form
             className="space-y-4"
-            onSubmit={(e) => {
+            onSubmit={async (e) => {
               e.preventDefault();
+              const changed =
+                otlpDraft.endpoint !== otlp.endpoint || otlpDraft.headers !== otlp.headers || otlpDraft.auto !== otlp.auto;
+              if (changed) {
+                try {
+                  await onSaveOtlp(otlpDraft);
+                } catch (err) {
+                  setOtlpNote({ text: (err as Error).message, error: true });
+                  return;
+                }
+              }
               onSave(draft);
               onClose();
             }}
@@ -110,6 +130,79 @@ export function SettingsDialog({ open, settings, onClose, onSave, servers, home,
                 <Switch.Thumb className="switch-thumb" />
               </Switch.Root>
             </div>
+            <fieldset className="space-y-3 border-t border-line pt-4">
+              <legend className="sr-only">Traces</legend>
+              <div>
+                <label className="label" htmlFor="s-otlp">Trace collector</label>
+                <input
+                  id="s-otlp"
+                  className="field font-mono"
+                  value={otlpDraft.endpoint}
+                  onChange={(e) => setOtlpDraft({ ...otlpDraft, endpoint: e.target.value })}
+                  placeholder="http://localhost:4318"
+                  spellCheck={false}
+                  inputMode="url"
+                />
+                <p className="hint">Any OTLP/HTTP endpoint. A bare address gets /v1/traces added. Leave empty to only download traces.</p>
+              </div>
+              <div>
+                <label className="label" htmlFor="s-otlp-h">Headers</label>
+                <textarea
+                  id="s-otlp-h"
+                  className="field min-h-[64px] font-mono"
+                  rows={2}
+                  value={otlpDraft.headers}
+                  onChange={(e) => setOtlpDraft({ ...otlpDraft, headers: e.target.value })}
+                  placeholder={'Authorization: Bearer …\nDash0-Dataset: default'}
+                  spellCheck={false}
+                />
+                <p className="hint">
+                  One per line. Saved values show as (saved) and stay on this Mac; leave them as they are to keep them. They are not in
+                  the setup export.
+                </p>
+              </div>
+              <div className="flex items-center justify-between gap-4">
+                <label htmlFor="s-otlp-auto" className="min-w-0">
+                  <span className="label mb-0">Send every run</span>
+                  <span className="hint mt-0 block">Each run's trace goes to the collector when it ends.</span>
+                </label>
+                <Switch.Root
+                  id="s-otlp-auto"
+                  className="switch"
+                  checked={otlpDraft.auto}
+                  disabled={!otlpDraft.endpoint.trim()}
+                  onCheckedChange={(v) => setOtlpDraft({ ...otlpDraft, auto: v })}
+                >
+                  <Switch.Thumb className="switch-thumb" />
+                </Switch.Root>
+              </div>
+              <div className="flex flex-wrap items-center gap-2">
+                <button
+                  type="button"
+                  className="btn"
+                  disabled={!otlpDraft.endpoint.trim() || testing}
+                  onClick={async () => {
+                    setTesting(true);
+                    setOtlpNote(null);
+                    try {
+                      await api.sendTraces({ resourceSpans: [] }, otlpDraft);
+                      setOtlpNote({ text: 'The collector accepted an empty request.', error: false });
+                    } catch (err) {
+                      setOtlpNote({ text: (err as Error).message, error: true });
+                    } finally {
+                      setTesting(false);
+                    }
+                  }}
+                >
+                  {testing ? 'Testing' : 'Test the collector'}
+                </button>
+                {otlpNote && (
+                  <span role="status" className={`text-xs ${otlpNote.error ? 'text-danger' : 'text-muted'}`}>
+                    {otlpNote.text}
+                  </span>
+                )}
+              </div>
+            </fieldset>
             <div className="flex justify-end gap-2 pt-1">
               <button type="button" className="btn btn-quiet" onClick={onClose}>Cancel</button>
               <button type="submit" className="btn btn-primary">Save settings</button>

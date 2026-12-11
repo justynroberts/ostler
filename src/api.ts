@@ -1,4 +1,4 @@
-import type { AppState, FoundServer, McpServer, Settings } from './types';
+import type { AppState, FoundServer, McpServer, OtlpSettings, Settings } from './types';
 
 async function json<T>(res: Response): Promise<T> {
   const body = await res.json().catch(() => ({}));
@@ -16,6 +16,14 @@ export const saveServers = (servers: McpServer[]) =>
 
 export const saveSettings = (settings: Settings) =>
   put('/api/settings', { settings }).then((r) => json<{ settings: Settings }>(r));
+
+export const saveOtlp = (otlp: OtlpSettings) => put('/api/otlp', { otlp }).then((r) => json<{ otlp: OtlpSettings }>(r));
+
+/** Sends an OTLP/JSON request to the collector. With config, uses that draft instead of the saved one. */
+export const sendTraces = (payload: unknown, config?: OtlpSettings) =>
+  fetch('/api/otlp/send', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ payload, config }) }).then((r) =>
+    json<{ spans: number }>(r),
+  );
 
 export const discover = () => fetch('/api/discover').then((r) => json<{ found: FoundServer[] }>(r));
 

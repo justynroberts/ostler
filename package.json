@@ -9,7 +9,7 @@
     "serve": "node server/index.mjs",
     "dev": "concurrently -k -n api,web \"node --watch server/index.mjs\" \"vite\"",
     "build": "tsc --noEmit && vite build",
-    "test": "node --test server/claude.test.mjs server/mcp.test.mjs server/oauth.test.mjs",
+    "test": "node --test server/claude.test.mjs server/mcp.test.mjs server/oauth.test.mjs server/otlp.test.mjs server/trace.test.mjs",
     "app": "vite build && electron .",
     "app:build": "npm run build && electron-builder --mac dir --universal --publish never",
     "release": "scripts/release.sh"

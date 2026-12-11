@@ -1,10 +1,11 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { ChatPlusIn, Settings as SettingsIcon, SidebarExpand, WarningTriangle } from 'iconoir-react';
 import * as api from './api';
-import { ordered, type AppState, type Item, type McpConfig, type McpServer, type Session, type Settings } from './types';
+import { ordered, type AppState, type Item, type McpConfig, type McpServer, type OtlpSettings, type Session, type Settings } from './types';
 import { Rail } from './components/Rail';
 import { AddDialog } from './components/AddDialog';
 import { SettingsDialog } from './components/SettingsDialog';
+import { createTraceBuilder, toOtlp, type Trace } from './trace';
 import { Transcript } from './components/Transcript';
 import { ToolsDialog } from './components/ToolsDialog';
 import { Composer, type ComposerHandle } from './components/Composer';
@@ -166,6 +167,17 @@ export function App() {
   const updateServer = (id: string, name: string, config: McpConfig, group: string) =>
     commitServers(servers.map((s) => (s.id === id ? { id: s.id, enabled: s.enabled, name, config, ...(group ? { group } : {}) } : s)));
 
+  const saveOtlp = (otlp: OtlpSettings) =>
+    api.saveOtlp(otlp).then((r) => setState((s) => (s ? { ...s, otlp: r.otlp } : s)));
+
+  const sendTrace = useCallback(
+    async (trace: Trace) => {
+      const sessionId = String(trace.spans.find((s) => s.kind === 'run')?.attrs['gen_ai.conversation.id'] || '');
+      await api.sendTraces(toOtlp(trace, { version: __PANE_VERSION__, sessionId }));
+    },
+    [],
+  );
+
   const saveSettings = (settings: Settings) => {
     setState((s) => (s ? { ...s, settings } : s));
     api.saveSettings(settings).catch((e) => setNotice(`Could not save settings. ${e.message}`));
@@ -225,8 +237,10 @@ export function App() {
     const controller = new AbortController();
     abortRef.current = controller;
     let gotResult = false;
+    const tracer = createTraceBuilder();
 
     const onEvent = (ev: Record<string, any>) => {
+      tracer.add(ev);
       switch (ev.type) {
         case 'pane_start':
           if (ev.runId) runRef.current = { runId: ev.runId, sid };
@@ -310,6 +324,13 @@ export function App() {
       if (controller.signal.aborted) push({ kind: 'meta', note: 'Stopped' });
       else push({ kind: 'error', text: (err as Error).message });
     } finally {
+      const trace = tracer.build();
+      if (trace) {
+        push({ kind: 'trace', trace });
+        if (state.otlp.auto && state.otlp.endpoint) {
+          sendTrace(trace).catch((e) => setNotice(`The trace was not sent to the collector. ${(e as Error).message}`));
+        }
+      }
       setRunning(false);
       setDraft('');
       abortRef.current = null;
@@ -427,7 +448,13 @@ export function App() {
         )}
 
         {active && active.items.length ? (
-          <Transcript items={active.items} draft={draft} running={running} />
+          <Transcript
+            items={active.items}
+            draft={draft}
+            running={running}
+            collector={!!state?.otlp.endpoint}
+            onSendTrace={sendTrace}
+          />
         ) : (
           <div className="min-h-0 flex-1 overflow-y-auto px-5 py-10 md:px-8">
             <div className="max-w-[52ch]">
@@ -491,6 +518,8 @@ export function App() {
           settings={state.settings}
           onClose={() => setSettingsOpen(false)}
           onSave={saveSettings}
+          otlp={state.otlp}
+          onSaveOtlp={saveOtlp}
           servers={servers}
           home={state.home}
           onImport={(next, settings) => {

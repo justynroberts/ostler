@@ -30,6 +30,11 @@ Pane is a local front end for `claude -p`. Three parts, one process at runtime:
   client registration and PKCE.
 - `src/` is the React UI (Vite, Tailwind, Radix). `api.ts` is the only thing that talks to the
   backend; `App.tsx` owns all state.
+- `src/trace.ts` turns one run's events into a trace (spans for the run, start-up, each model and
+  tool call, subagents nested) and into OTLP/JSON. It is pure and has no runtime imports, because
+  `server/trace.test.mjs` imports the `.ts` file directly and Node strips the types; keep it that
+  way (no enums, no import of non-type modules). `components/Waterfall.tsx` draws it.
+  `server/otlp.mjs` stores the collector and posts traces to it.
 - `electron/main.mjs` is the Mac app. It imports `server/index.mjs` into the Electron main process
   and points a window at it, so the app and `npm start` are the same backend and share state.
 
@@ -40,6 +45,18 @@ Things that are deliberate and easy to break:
   `result` with every written message already echoed back (`--replay-user-messages`). A message
   claude reads at a tool boundary joins the current turn (one result); one that arrives after the
   last step starts a second turn in the same process (two results). Break this and runs hang.
+- The backend stamps every relayed event with `pane_ts` (arrival time, ms). claude's events carry no
+  times, and the waterfall is built only from these stamps. Keep the stamping in the stdout loop and
+  in `emit()`.
+- The trace builder follows how current Claude Code reports work, learned from real runs: a model
+  call starts at the last `system`/`status: requesting` event, not at `message_start`; agents run
+  in the background (`task_started` ... `task_notification`, while the Agent call's own
+  `tool_result` comes back at once); subagents emit no `stream_event`s, so their model calls are
+  inferred from their `assistant` messages; a run can hold several `result`s, where
+  `total_cost_usd` and `duration_api_ms` are running totals and turns, `duration_ms` and usage are
+  per answer.
+- Collector header values (API tokens) never reach the browser. `publicOtlp()` shows them as
+  `Name: (saved)`, and `parseHeaders()` turns a `(saved)` value back into the stored one.
 - Every write to `state.json` goes through `updateState()` in `server/index.mjs`, which serialises
   changes and writes by rename. The UI sends servers and settings saves together; a bare
   read-then-write there interleaves and corrupts the file, which `readState()` then treats as empty.

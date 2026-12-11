@@ -44,6 +44,32 @@ Safari use File > Add to Dock.
 - Run settings has "Whole setup": export every server, set, switch and run setting to one file, and import one on another Mac or to swap between setups. Importing can add to what you have or replace it. A `.mcp.json` imports too, as servers only.
 - Option+N starts a new session. Esc stops a run.
 
+## Waterfall and traces
+
+Every run ends with a "Waterfall" row. Open it to see the run as a trace: start-up and MCP connect,
+each model call (from the request going out, so the wait for the first token is included), each
+tool call coloured by kind, and subagents with their own model and tool calls nested underneath.
+Ticks on the time axis mark each answer finishing. Click a row for its details: tokens, time to first
+token, stop reason, which server, input and result sizes, and the error if it failed.
+
+Some things to know when reading it:
+
+- Times are when Pane saw each event arrive from claude, to the millisecond. claude's events carry no times of their own.
+- MCP servers connect in parallel and claude only reports how each ended up, so start-up is one bar with each server's status in its details.
+- Agents run in the background in current Claude Code: the Agent call answers at once, and its bar runs until the agent reports back. Subagents stream no events of their own, so their model calls are inferred from the messages either side, and say so in their details.
+- A tool's time includes any hooks you have on it. A Bash call that takes 12 seconds to run `ls` is usually a hook.
+
+Export the trace as OTLP/JSON, using the GenAI semantic conventions (`chat`, `execute_tool` and
+`invoke_agent` spans, `gen_ai.*` attributes):
+
+- **Download OTLP JSON** saves the file. Load it into any trace viewer, or post it to a collector yourself:
+  `curl -X POST -H 'content-type: application/json' --data @trace.json http://localhost:4318/v1/traces`
+- **Send to collector** posts it to the OTLP/HTTP endpoint set under Run settings, with any headers it needs
+  (for example `Authorization: Bearer …` and `Dash0-Dataset: …`). "Send every run" does this automatically.
+
+The collector's header values are kept in `~/.pane/state.json` and never sent to the browser. The
+settings show them as `(saved)`, and they are left out of the setup export.
+
 ## Adding servers
 
 The quick way: choose "Add server", paste a URL or the command that starts the server, press Enter. Pane names it for you.
