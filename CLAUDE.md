@@ -62,6 +62,10 @@ Things that are deliberate and easy to break:
   read-then-write there interleaves and corrupts the file, which `readState()` then treats as empty.
 - `src/bundle.ts` is the whole-setup export and import (Run settings). It is browser-side on
   purpose: the browser never holds sign-in tokens, so an export cannot leak them.
+- OAuth discovery in `oauth.mjs` reads every authorisation-server metadata location and merges
+  them, because servers disagree with themselves (PagerDuty's RFC 8414 document omits the
+  registration endpoint its OpenID one lists). `chooseScopes()` never requests a whole scope
+  catalogue: the 401 `scope=` hint wins, else the listed scopes only if there are 12 or fewer.
 - Tokens never reach the browser. `publicServers()` strips `auth`; `cleanServers()` carries tokens
   over by id when the UI saves the list back, and drops them if the URL changed.
 - The backend can start programs, so it binds to 127.0.0.1 and `isLocalRequest()` rejects other

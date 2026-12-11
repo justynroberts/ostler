@@ -16,6 +16,19 @@ async function getJson(url) {
 
 const b64url = (buf) => buf.toString('base64').replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
 
+const MAX_SCOPES = 12;
+
+/**
+ * Which scopes to ask for. The server's own 401 hint wins. Otherwise ask for everything it lists,
+ * unless that is a whole API's catalogue (PagerDuty lists 86, write and admin included): then ask
+ * for none and let the sign-in server apply its defaults, rather than request every permission.
+ */
+export function chooseScopes(hinted, supported) {
+  if (hinted) return hinted.split(/\s+/).filter(Boolean);
+  const list = Array.isArray(supported) ? supported.filter((s) => typeof s === 'string') : [];
+  return list.length <= MAX_SCOPES ? list : [];
+}
+
 /** Work out where to sign in for a given MCP URL. */
 export async function discover(mcpUrl) {
   const target = new URL(mcpUrl);
@@ -23,6 +36,7 @@ export async function discover(mcpUrl) {
 
   // 1. Ask the server itself; a 401 usually points at its resource metadata.
   let resourceMeta = null;
+  let hintedScope = '';
   try {
     const probe = await fetch(mcpUrl, {
       method: 'POST',
@@ -30,7 +44,9 @@ export async function discover(mcpUrl) {
       body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'initialize', params: { protocolVersion: '2025-06-18', capabilities: {}, clientInfo: { name: 'pane', version: '0.1.0' } } }),
       signal: AbortSignal.timeout(TIMEOUT),
     });
-    const hinted = /resource_metadata="([^"]+)"/.exec(probe.headers.get('www-authenticate') || '')?.[1];
+    const challenge = probe.headers.get('www-authenticate') || '';
+    const hinted = /resource_metadata="([^"]+)"/.exec(challenge)?.[1];
+    hintedScope = /scope="([^"]+)"/.exec(challenge)?.[1] || '';
     await probe.body?.cancel().catch(() => {});
     if (hinted) resourceMeta = await getJson(hinted);
   } catch {
@@ -45,19 +61,25 @@ export async function discover(mcpUrl) {
   // 2. Find the authorisation server's metadata.
   const issuer = new URL(resourceMeta?.authorization_servers?.[0] || target.origin);
   const issuerPath = issuer.pathname.replace(/\/$/, '');
-  const meta =
-    (await getJson(`${issuer.origin}/.well-known/oauth-authorization-server${issuerPath}`)) ||
-    (await getJson(`${issuer.origin}/.well-known/openid-configuration${issuerPath}`)) ||
-    (issuerPath && (await getJson(`${issuer.origin}${issuerPath}/.well-known/openid-configuration`))) ||
-    null;
-  if (!meta?.authorization_endpoint || !meta?.token_endpoint) {
+  // Servers publish this in several places and they do not always agree: PagerDuty's RFC 8414
+  // document leaves out the registration endpoint that its OpenID one lists. Read every location,
+  // take the endpoints from the first that has them, and the registration endpoint from any.
+  const locations = [
+    `${issuer.origin}/.well-known/oauth-authorization-server${issuerPath}`,
+    `${issuer.origin}/.well-known/openid-configuration${issuerPath}`,
+    ...(issuerPath ? [`${issuer.origin}${issuerPath}/.well-known/openid-configuration`, `${issuer.origin}${issuerPath}/.well-known/oauth-authorization-server`] : []),
+  ];
+  const docs = (await Promise.all(locations.map(getJson))).filter(Boolean);
+  const meta = docs.find((d) => d.authorization_endpoint && d.token_endpoint);
+  if (!meta) {
     throw new Error('This server does not advertise an OAuth sign-in. Add a token under Edit instead.');
   }
+  const registrationEndpoint = meta.registration_endpoint || docs.find((d) => d.registration_endpoint)?.registration_endpoint || '';
   return {
     authorizationEndpoint: meta.authorization_endpoint,
     tokenEndpoint: meta.token_endpoint,
-    registrationEndpoint: meta.registration_endpoint || '',
-    scopes: resourceMeta?.scopes_supported || [],
+    registrationEndpoint,
+    scopes: chooseScopes(hintedScope, resourceMeta?.scopes_supported),
     resource: resourceMeta?.resource || mcpUrl,
   };
 }
@@ -82,10 +104,11 @@ export async function begin(mcpUrl, redirectUri) {
       }),
       signal: AbortSignal.timeout(TIMEOUT),
     });
-    if (!res.ok) throw new Error(`registration answered ${res.status}`);
+    if (!res.ok) throw new Error(`it answered ${res.status} at ${found.registrationEndpoint}`);
     client = await res.json();
+    if (!client?.client_id) throw new Error('it returned no client id');
   } catch (e) {
-    throw new Error(`Could not register with the sign-in server (${e.message}). Add a token under Edit instead.`);
+    throw new Error(`The sign-in server would not let Pane register (${e.message}). Add a token under Edit instead.`);
   }
 
   const verifier = b64url(crypto.randomBytes(48));

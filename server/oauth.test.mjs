@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import http from 'node:http';
 import crypto from 'node:crypto';
-import { begin, finish, refreshIfNeeded } from './oauth.mjs';
+import { begin, finish, refreshIfNeeded, chooseScopes } from './oauth.mjs';
 import { inspect } from './mcp.mjs';
 
 // One local server playing three parts: the MCP endpoint, its resource metadata and the sign-in server.
@@ -104,4 +104,52 @@ test('a server with no OAuth metadata gives a clear next step', async () => {
   } finally {
     server.close();
   }
+});
+
+// Shaped like PagerDuty: the issuer has a path, the RFC 8414 document has no registration endpoint
+// and only the OpenID document under the issuer path lists it, and the resource lists every scope.
+test('finds a registration endpoint listed only in a second metadata document', async () => {
+  let registered = null;
+  const scopes = Array.from({ length: 40 }, (_, i) => `scope${i}.write`);
+  const server = http.createServer(async (req, res) => {
+    const base = `http://127.0.0.1:${server.address().port}`;
+    const url = new URL(req.url, base);
+    let body = '';
+    for await (const chunk of req) body += chunk;
+    const json = (status, obj, headers = {}) => {
+      res.writeHead(status, { 'content-type': 'application/json', ...headers });
+      res.end(JSON.stringify(obj));
+    };
+    const issuer = `${base}/global/oauth/anonymous`;
+    const endpoints = { issuer, authorization_endpoint: `${base}/global/oauth/authorize`, token_endpoint: `${base}/global/oauth/token` };
+    if (url.pathname === '/mcp') return json(401, {}, { 'www-authenticate': `Bearer resource_metadata="${base}/.well-known/oauth-protected-resource/mcp"` });
+    if (url.pathname === '/.well-known/oauth-protected-resource/mcp') return json(200, { resource: `${base}/mcp`, authorization_servers: [issuer], scopes_supported: scopes });
+    if (url.pathname === '/.well-known/oauth-authorization-server/global/oauth/anonymous') return json(200, endpoints);
+    if (url.pathname === '/global/oauth/anonymous/.well-known/openid-configuration') return json(200, { ...endpoints, registration_endpoint: `${base}/global/oauth-registration` });
+    if (url.pathname === '/global/oauth-registration') {
+      registered = JSON.parse(body);
+      return json(201, { client_id: 'pd-client' });
+    }
+    json(404, {});
+  });
+  await new Promise((r) => server.listen(0, '127.0.0.1', r));
+  try {
+    const base = `http://127.0.0.1:${server.address().port}`;
+    const started = await begin(`${base}/mcp`, 'http://localhost:4747/oauth/callback');
+    const authUrl = new URL(started.url);
+    assert.equal(authUrl.pathname, '/global/oauth/authorize');
+    assert.equal(authUrl.searchParams.get('client_id'), 'pd-client');
+    assert.equal(authUrl.searchParams.get('scope'), null, 'a 40-scope catalogue is not requested wholesale');
+    assert.equal(started.pending.tokenEndpoint, `${base}/global/oauth/token`);
+    assert.equal(registered.client_name, 'Pane');
+  } finally {
+    server.close();
+  }
+});
+
+test('chooseScopes prefers the 401 hint and skips a whole catalogue', () => {
+  assert.deepEqual(chooseScopes('read  write', ['a', 'b']), ['read', 'write']);
+  assert.deepEqual(chooseScopes('', ['read']), ['read']);
+  assert.deepEqual(chooseScopes('', Array.from({ length: 13 }, (_, i) => `s${i}`)), []);
+  assert.deepEqual(chooseScopes('', undefined), []);
 });
