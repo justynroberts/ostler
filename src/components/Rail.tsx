@@ -101,7 +101,7 @@ export function Rail(props: Props) {
       glyphClass = 'text-accent';
     } else if (s.signedIn) {
       glyph = <Key {...icon} />;
-      glyphLabel = 'Signed in';
+      glyphLabel = s.authKind === 'key' ? 'Key saved' : 'Signed in';
     } else if (st) {
       glyphLabel = STATUS_WORDS[st] || st;
     }
@@ -143,6 +143,11 @@ export function Rail(props: Props) {
               <button className="icon-btn h-7 w-7" onClick={() => onEdit(s)} aria-label={`Edit ${s.name}`} title="Edit">
                 <EditPencil {...icon} />
               </button>
+              {remote && !wantsSignIn && (
+                <button className="icon-btn h-7 w-7" onClick={() => onSignIn(s)} aria-label={`Sign-in and keys for ${s.name}`} title="Sign-in and keys">
+                  <Key {...icon} />
+                </button>
+              )}
               <button className="icon-btn h-7 w-7" onClick={() => setConfirming(s.id)} aria-label={`Remove ${s.name}`} title="Remove">
                 <Trash {...icon} />
               </button>
@@ -150,7 +155,7 @@ export function Rail(props: Props) {
             {wantsSignIn ? (
               <button className="btn btn-primary min-h-[26px] gap-1 px-2 text-xs" onClick={() => onSignIn(s)}>
                 <Key {...icon} width={14} height={14} />
-                Sign in
+                Connect
               </button>
             ) : (
               <button

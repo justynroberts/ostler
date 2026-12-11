@@ -302,7 +302,7 @@ export function AddDialog({ open, editing, existing, groups, onClose, onAdd, onU
                   <div>
                     <label className="label" htmlFor="f-headers">Headers</label>
                     <textarea id="f-headers" className="field font-mono" rows={3} value={form.headersText} onChange={(e) => set('headersText', e.target.value)} placeholder="Authorization: Bearer abc123" spellCheck={false} />
-                    <p className="hint">One per line, as Name: value. Leave empty for servers that sign in with OAuth.</p>
+                    <p className="hint">One per line, as Name: value. For a sign-in or an API key, leave this empty and use Connect, which keeps the key out of view.</p>
                   </div>
                 </>
               )}

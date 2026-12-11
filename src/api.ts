@@ -51,7 +51,21 @@ export async function inspect(name: string): Promise<Inspection> {
   return body as Inspection;
 }
 
-export const startSignIn = (name: string) => post('/api/oauth/start', { name }).then((r) => json<{ url: string }>(r));
+export type SignInError = Error & { ownApp?: boolean; redirectUri?: string };
+
+/** Starts an OAuth sign-in. Pass your own client ID for servers that do not let Pane register itself. */
+export async function startSignIn(name: string, own?: { clientId: string; clientSecret?: string }): Promise<{ url: string }> {
+  const res = await post('/api/oauth/start', { name, ...own });
+  const body = await res.json().catch(() => ({}));
+  if (!res.ok) {
+    throw Object.assign(new Error(body.error || 'Could not start the sign-in.'), { ownApp: !!body.ownApp, redirectUri: body.redirectUri || '' }) as SignInError;
+  }
+  return body;
+}
+
+/** Saves an API key as one header on a remote server. The key stays in the backend. */
+export const saveKey = (name: string, header: string, value: string) =>
+  post('/api/auth/key', { name, header, value }).then((r) => json<{ servers: McpServer[] }>(r));
 
 export const signOut = (name: string) => post('/api/oauth/signout', { name }).then((r) => json<{ servers: McpServer[] }>(r));
 

@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import http from 'node:http';
 import crypto from 'node:crypto';
-import { begin, finish, refreshIfNeeded, chooseScopes } from './oauth.mjs';
+import { begin, finish, refreshIfNeeded, chooseScopes, keyAuth } from './oauth.mjs';
 import { inspect } from './mcp.mjs';
 
 // One local server playing three parts: the MCP endpoint, its resource metadata and the sign-in server.
@@ -100,7 +100,7 @@ test('a server with no OAuth metadata gives a clear next step', async () => {
   });
   await new Promise((r) => server.listen(0, '127.0.0.1', r));
   try {
-    await assert.rejects(begin(`http://127.0.0.1:${server.address().port}/mcp`, 'http://localhost:4747/oauth/callback'), /Add a token under Edit/);
+    await assert.rejects(begin(`http://127.0.0.1:${server.address().port}/mcp`, 'http://localhost:4747/oauth/callback'), /does not offer an OAuth sign-in/);
   } finally {
     server.close();
   }
@@ -152,4 +152,34 @@ test('chooseScopes prefers the 401 hint and skips a whole catalogue', () => {
   assert.deepEqual(chooseScopes('', ['read']), ['read']);
   assert.deepEqual(chooseScopes('', Array.from({ length: 13 }, (_, i) => `s${i}`)), []);
   assert.deepEqual(chooseScopes('', undefined), []);
+});
+
+test('without registration, sign-in asks for your own app, and a given client id skips registration', async () => {
+  const server = http.createServer((req, res) => {
+    const base = `http://127.0.0.1:${server.address().port}`;
+    const json = (status, obj) => {
+      res.writeHead(status, { 'content-type': 'application/json' });
+      res.end(JSON.stringify(obj));
+    };
+    if (req.url === '/.well-known/oauth-authorization-server') return json(200, { authorization_endpoint: `${base}/authorize`, token_endpoint: `${base}/token` });
+    json(404, {});
+  });
+  await new Promise((r) => server.listen(0, '127.0.0.1', r));
+  try {
+    const mcpUrl = `http://127.0.0.1:${server.address().port}/mcp`;
+    await assert.rejects(begin(mcpUrl, 'http://localhost:4747/oauth/callback'), (e) => e.ownApp === true);
+    const started = await begin(mcpUrl, 'http://localhost:4747/oauth/callback', { clientId: ' my-app ', clientSecret: 's3cret' });
+    assert.equal(new URL(started.url).searchParams.get('client_id'), 'my-app');
+    assert.equal(started.pending.clientSecret, 's3cret');
+  } finally {
+    server.close();
+  }
+});
+
+test('keyAuth takes any header name and refuses ones that would break the request', () => {
+  assert.deepEqual(keyAuth('Authorization', ' Token token=abc '), { kind: 'header', header: 'Authorization', value: 'Token token=abc' });
+  assert.deepEqual(keyAuth('X-API-Key', 'k'), { kind: 'header', header: 'X-API-Key', value: 'k' });
+  assert.throws(() => keyAuth('Bad Header', 'k'), /header name/);
+  assert.throws(() => keyAuth('Authorization', 'a\nb'), /one line/);
+  assert.throws(() => keyAuth('Authorization', '  '), /one line/);
 });

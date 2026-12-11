@@ -10,7 +10,7 @@ import { spawn, execFile } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
 import { fileURLToPath } from 'node:url';
 import { inspect } from './mcp.mjs';
-import { begin, finish, refreshIfNeeded } from './oauth.mjs';
+import { begin, finish, refreshIfNeeded, keyAuth } from './oauth.mjs';
 import { DEFAULT_OTLP, cleanOtlp, publicOtlp, sendTraces } from './otlp.mjs';
 import { buildArgs, buildMcpConfig, extractServers, isValidName, mapRegistry, runTracker, userMessage } from './claude.mjs';
 
@@ -123,11 +123,15 @@ function cleanServers(list, existing = []) {
 }
 
 /** What the browser is allowed to see: everything except the tokens themselves. */
-const publicServers = (servers) => servers.map(({ auth, ...rest }) => ({ ...rest, ...(auth ? { signedIn: true } : {}) }));
+const publicServers = (servers) =>
+  servers.map(({ auth, ...rest }) => ({ ...rest, ...(auth ? { signedIn: true, authKind: auth.kind === 'header' ? 'key' : 'oauth', ...(auth.kind === 'header' ? { authHeader: auth.header } : {}) } : {}) }));
 
 /** The config to actually connect with: refreshes a stale token and adds it as a header. */
 async function withAuth(state, target) {
   if (!target.auth || !target.config?.url) return target.config;
+  if (target.auth.kind === 'header') {
+    return { ...target.config, headers: { ...(target.config.headers || {}), [target.auth.header]: target.auth.value } };
+  }
   try {
     const fresh = await refreshIfNeeded(target.auth);
     if (fresh !== target.auth) {
@@ -383,17 +387,37 @@ const server = http.createServer(async (req, res) => {
     }
     if (url.pathname === '/api/oauth/start' && req.method === 'POST') {
       const state = await readState();
-      const { name } = await readBody(req);
+      const { name, clientId, clientSecret } = await readBody(req);
       const target = state.servers.find((s) => s.name === name);
       if (!target?.config?.url) return send(res, 400, { error: 'Only remote servers have a sign-in.' });
+      const redirectUri = `http://localhost:${PORT}/oauth/callback`;
       try {
-        const started = await begin(target.config.url, `http://localhost:${PORT}/oauth/callback`);
+        const started = await begin(target.config.url, redirectUri, clientId ? { clientId, clientSecret } : null);
         pendingSignIns.set(started.state, { id: target.id, pending: started.pending, at: Date.now() });
         for (const [key, value] of pendingSignIns) if (Date.now() - value.at > 15 * 60_000) pendingSignIns.delete(key);
         return send(res, 200, { url: started.url });
       } catch (err) {
-        return send(res, 502, { error: err.message });
+        return send(res, 502, { error: err.message, ownApp: !!err.ownApp, redirectUri });
       }
+    }
+    if (url.pathname === '/api/auth/key' && req.method === 'POST') {
+      const { name, header, value } = await readBody(req);
+      let auth;
+      try {
+        auth = keyAuth(header, value);
+      } catch (err) {
+        return send(res, 400, { error: err.message });
+      }
+      let found = false;
+      const state = await updateState((s) => {
+        const target = s.servers.find((x) => x.name === name);
+        if (target?.config?.url) {
+          target.auth = auth;
+          found = true;
+        }
+      });
+      if (!found) return send(res, 404, { error: 'Only remote servers take a key here. For a local command, add it as an env var under Edit.' });
+      return send(res, 200, { servers: publicServers(state.servers) });
     }
     if (url.pathname === '/api/oauth/signout' && req.method === 'POST') {
       const { name } = await readBody(req);

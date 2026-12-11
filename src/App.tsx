@@ -8,6 +8,7 @@ import { SettingsDialog } from './components/SettingsDialog';
 import { createTraceBuilder, toOtlp, type Trace } from './trace';
 import { Transcript } from './components/Transcript';
 import { ToolsDialog } from './components/ToolsDialog';
+import { ConnectDialog } from './components/ConnectDialog';
 import { Composer, type ComposerHandle } from './components/Composer';
 
 const SESSIONS_KEY = 'pane.sessions';
@@ -106,17 +107,16 @@ export function App() {
   const [needsAuth, setNeedsAuth] = useState<Record<string, boolean>>({});
   const flagNeedsAuth = useCallback((name: string) => setNeedsAuth((m) => ({ ...m, [name]: true })), []);
 
-  const signIn = useCallback(async (server: McpServer) => {
-    // Open the tab inside the click so the browser does not treat it as a pop-up.
-    const tab = window.open('', '_blank');
-    try {
-      const { url } = await api.startSignIn(server.name);
-      if (tab) tab.location.href = url;
-      else window.location.href = url;
-    } catch (e) {
-      tab?.close();
-      setNotice(`Could not start sign-in for ${server.name}. ${(e as Error).message}`);
-    }
+  // The Connect dialog follows the live server entry by id, so it sees a sign-in land.
+  const [connectId, setConnectId] = useState<string | null>(null);
+  const signIn = useCallback((server: McpServer) => {
+    setToolsFor(null);
+    setConnectId(server.id);
+  }, []);
+  const connectFor = connectId ? servers.find((s) => s.id === connectId) || null : null;
+  const takeServers = useCallback((next: McpServer[]) => {
+    setState((s) => (s ? { ...s, servers: next } : s));
+    setNeedsAuth({});
   }, []);
 
   // Coming back from the sign-in tab: pick up the new signed-in state.
@@ -159,13 +159,25 @@ export function App() {
         api
           .inspect(one.name)
           .then((found) => noteCount(one.name, found.tools.length))
-          .catch((e) => e.needsAuth && flagNeedsAuth(one.name)),
+          .catch((e) => {
+            // It wants credentials: go straight to Connect rather than leave a warning to find.
+            if (!e.needsAuth) return;
+            flagNeedsAuth(one.name);
+            setConnectId(one.id);
+          }),
       );
     }
   };
 
-  const updateServer = (id: string, name: string, config: McpConfig, group: string) =>
-    commitServers(servers.map((s) => (s.id === id ? { id: s.id, enabled: s.enabled, name, config, ...(group ? { group } : {}) } : s)));
+  const updateServer = (id: string, name: string, config: McpConfig, group: string) => {
+    // New headers or URL: forget the old "needs sign-in" verdict until the server says so again.
+    const before = servers.find((s) => s.id === id);
+    if (before) {
+      setNeedsAuth(({ [before.name]: _old, ...rest }) => rest);
+      setStatus(({ [before.name]: _st, ...rest }) => rest);
+    }
+    return commitServers(servers.map((s) => (s.id === id ? { id: s.id, enabled: s.enabled, name, config, ...(group ? { group } : {}) } : s)));
+  };
 
   const saveOtlp = (otlp: OtlpSettings) =>
     api.saveOtlp(otlp).then((r) => setState((s) => (s ? { ...s, otlp: r.otlp } : s)));
@@ -512,6 +524,7 @@ export function App() {
         onNeedsAuth={flagNeedsAuth}
         onSignIn={signIn}
       />
+      <ConnectDialog server={connectFor} onClose={() => setConnectId(null)} onServers={takeServers} />
       {state && (
         <SettingsDialog
           open={settingsOpen}

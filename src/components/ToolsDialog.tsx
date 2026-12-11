@@ -5,7 +5,7 @@ import { inspect, type Inspection } from '../api';
 import type { McpServer } from '../types';
 
 const cache = new Map<string, Inspection>();
-const keyOf = (s: McpServer) => `${s.id}:${JSON.stringify(s.config)}:${s.signedIn ? 1 : 0}`;
+const keyOf = (s: McpServer) => `${s.id}:${JSON.stringify(s.config)}:${s.signedIn ? `${s.authKind}:${s.authHeader || ''}` : 0}`;
 
 type View = 'tools' | 'prompts' | 'resources' | 'instructions';
 
@@ -102,9 +102,9 @@ export function ToolsDialog({ server, seen, onClose, onCount, onNeedsAuth, onSig
               {needsAuth && server && (
                 <div className="mt-3 flex items-center gap-3">
                   <button className="btn btn-primary" onClick={() => onSignIn(server)}>
-                    Sign in to {server.name}
+                    Connect {server.name}
                   </button>
-                  <span className="text-sm text-muted">Opens the server's sign-in page in a new tab.</span>
+                  <span className="text-sm text-muted">Sign in, or use an API key.</span>
                 </div>
               )}
               {seen.length > 0 && (

@@ -41,7 +41,7 @@ export async function discover(mcpUrl) {
     const probe = await fetch(mcpUrl, {
       method: 'POST',
       headers: { 'content-type': 'application/json', accept: 'application/json, text/event-stream' },
-      body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'initialize', params: { protocolVersion: '2025-06-18', capabilities: {}, clientInfo: { name: 'pane', version: '0.1.0' } } }),
+      body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'initialize', params: { protocolVersion: '2025-06-18', capabilities: {}, clientInfo: { name: 'pane', version: '1' } } }),
       signal: AbortSignal.timeout(TIMEOUT),
     });
     const challenge = probe.headers.get('www-authenticate') || '';
@@ -72,7 +72,7 @@ export async function discover(mcpUrl) {
   const docs = (await Promise.all(locations.map(getJson))).filter(Boolean);
   const meta = docs.find((d) => d.authorization_endpoint && d.token_endpoint);
   if (!meta) {
-    throw new Error('This server does not advertise an OAuth sign-in. Add a token under Edit instead.');
+    throw new Error('This server does not offer an OAuth sign-in.');
   }
   const registrationEndpoint = meta.registration_endpoint || docs.find((d) => d.registration_endpoint)?.registration_endpoint || '';
   return {
@@ -84,31 +84,39 @@ export async function discover(mcpUrl) {
   };
 }
 
-/** Register Pane as a client and build the URL the browser should open. */
-export async function begin(mcpUrl, redirectUri) {
+/**
+ * Register Pane as a client (or use the one given) and build the URL the browser should open.
+ * Errors carry `ownApp: true` when the server has an OAuth sign-in but Pane cannot register
+ * itself, so the UI can offer a hand-registered client ID instead.
+ */
+export async function begin(mcpUrl, redirectUri, own = null) {
   const found = await discover(mcpUrl);
-  if (!found.registrationEndpoint) {
-    throw new Error('This server needs an app registered by hand before sign-in. Add a token under Edit instead.');
-  }
+  const ownApp = (message) => Object.assign(new Error(message), { ownApp: true });
   let client;
-  try {
-    const res = await fetch(found.registrationEndpoint, {
-      method: 'POST',
-      headers: { 'content-type': 'application/json', accept: 'application/json' },
-      body: JSON.stringify({
-        client_name: 'Pane',
-        redirect_uris: [redirectUri],
-        grant_types: ['authorization_code', 'refresh_token'],
-        response_types: ['code'],
-        token_endpoint_auth_method: 'none',
-      }),
-      signal: AbortSignal.timeout(TIMEOUT),
-    });
-    if (!res.ok) throw new Error(`it answered ${res.status} at ${found.registrationEndpoint}`);
-    client = await res.json();
-    if (!client?.client_id) throw new Error('it returned no client id');
-  } catch (e) {
-    throw new Error(`The sign-in server would not let Pane register (${e.message}). Add a token under Edit instead.`);
+  if (own?.clientId) {
+    client = { client_id: String(own.clientId).trim(), client_secret: String(own.clientSecret || '').trim() };
+  } else if (!found.registrationEndpoint) {
+    throw ownApp('This server has a sign-in, but Pane cannot register itself with it.');
+  } else {
+    try {
+      const res = await fetch(found.registrationEndpoint, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json', accept: 'application/json' },
+        body: JSON.stringify({
+          client_name: 'Pane',
+          redirect_uris: [redirectUri],
+          grant_types: ['authorization_code', 'refresh_token'],
+          response_types: ['code'],
+          token_endpoint_auth_method: 'none',
+        }),
+        signal: AbortSignal.timeout(TIMEOUT),
+      });
+      if (!res.ok) throw new Error(`it answered ${res.status} at ${found.registrationEndpoint}`);
+      client = await res.json();
+      if (!client?.client_id) throw new Error('it returned no client id');
+    } catch (e) {
+      throw ownApp(`The sign-in server would not let Pane register (${e.message}).`);
+    }
   }
 
   const verifier = b64url(crypto.randomBytes(48));
@@ -170,4 +178,13 @@ export async function refreshIfNeeded(auth) {
   if (!auth?.expiresAt || auth.expiresAt - Date.now() > 60_000) return auth;
   if (!auth.refreshToken) return auth;
   return tokenRequest(auth, { grant_type: 'refresh_token', refresh_token: auth.refreshToken });
+}
+
+/** A saved API key: one header, any name, any format. Stored like a token and never shown back. */
+export function keyAuth(header, value) {
+  const name = String(header || '').trim();
+  const v = String(value || '').trim();
+  if (!/^[A-Za-z0-9-]{1,64}$/.test(name)) throw new Error('The header name can only use letters, numbers and dashes.');
+  if (!v || /[\r\n]/.test(v)) throw new Error('Paste the key on one line.');
+  return { kind: 'header', header: name, value: v };
 }

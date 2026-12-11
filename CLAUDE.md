@@ -66,6 +66,10 @@ Things that are deliberate and easy to break:
   them, because servers disagree with themselves (PagerDuty's RFC 8414 document omits the
   registration endpoint its OpenID one lists). `chooseScopes()` never requests a whole scope
   catalogue: the 401 `scope=` hint wins, else the listed scopes only if there are 12 or fewer.
+- `components/ConnectDialog.tsx` is the one way in for credentials on a remote server: automatic
+  OAuth, else a hand-registered client ID (`begin()` errors carry `ownApp`), else an API key saved
+  as `auth = {kind:'header', header, value}` via `/api/auth/key`. `withAuth()` applies either kind.
+  Per-host key formats (PagerDuty's `Token token=`) live in `src/authHints.ts`.
 - Tokens never reach the browser. `publicServers()` strips `auth`; `cleanServers()` carries tokens
   over by id when the UI saves the list back, and drops them if the URL changed.
 - The backend can start programs, so it binds to 127.0.0.1 and `isLocalRequest()` rejects other

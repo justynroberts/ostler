@@ -23,6 +23,9 @@ export interface McpServer {
   group?: string;
   /** Set by the backend when it holds an OAuth token for this server. The token itself never reaches the browser. */
   signedIn?: boolean;
+  /** How it is signed in: an OAuth token, or an API key saved as a header (named in authHeader). */
+  authKind?: 'oauth' | 'key';
+  authHeader?: string;
 }
 
 /** Servers in the order the rail shows them: sets first, in first-seen order, then the rest. */
