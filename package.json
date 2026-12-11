@@ -1,6 +1,6 @@
 {
   "name": "pane",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "private": true,
   "type": "module",
   "description": "A glass front end for claude -p with MCP servers you switch in and out per turn",
