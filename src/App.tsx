@@ -11,7 +11,7 @@ import { ToolsDialog } from './components/ToolsDialog';
 import { ConnectDialog } from './components/ConnectDialog';
 import { Composer, type ComposerHandle } from './components/Composer';
 
-const SESSIONS_KEY = 'pane.sessions';
+const SESSIONS_KEY = 'ostler.sessions';
 
 function loadSessions(): Session[] {
   try {
@@ -43,7 +43,7 @@ export function App() {
   const [railOpen, setRailOpen] = useState(false);
   const [railHidden, setRailHidden] = useState(() => {
     try {
-      return localStorage.getItem('pane.railHidden') === '1';
+      return localStorage.getItem('ostler.railHidden') === '1';
     } catch {
       return false;
     }
@@ -52,7 +52,7 @@ export function App() {
     setRailHidden(hidden);
     setRailOpen(false);
     try {
-      localStorage.setItem('pane.railHidden', hidden ? '1' : '0');
+      localStorage.setItem('ostler.railHidden', hidden ? '1' : '0');
     } catch {
       /* lasts for this visit only */
     }
@@ -185,7 +185,7 @@ export function App() {
   const sendTrace = useCallback(
     async (trace: Trace) => {
       const sessionId = String(trace.spans.find((s) => s.kind === 'run')?.attrs['gen_ai.conversation.id'] || '');
-      await api.sendTraces(toOtlp(trace, { version: __PANE_VERSION__, sessionId }));
+      await api.sendTraces(toOtlp(trace, { version: __OSTLER_VERSION__, sessionId }));
     },
     [],
   );
@@ -254,7 +254,7 @@ export function App() {
     const onEvent = (ev: Record<string, any>) => {
       tracer.add(ev);
       switch (ev.type) {
-        case 'pane_start':
+        case 'ostler_start':
           if (ev.runId) runRef.current = { runId: ev.runId, sid };
           break;
         case 'system':
@@ -318,11 +318,11 @@ export function App() {
           }
           push({ kind: 'meta', costUsd: ev.total_cost_usd, ms: ev.duration_ms, turns: ev.num_turns });
           break;
-        case 'pane_error':
+        case 'ostler_error':
           gotResult = true;
           push({ kind: 'error', text: ev.message });
           break;
-        case 'pane_exit':
+        case 'ostler_exit':
           if (!gotResult && !controller.signal.aborted) {
             push({ kind: 'error', text: ev.stderr || `claude stopped with exit code ${ev.code ?? ev.signal}. Run it once in a terminal to check you are signed in.` });
           }
@@ -384,8 +384,8 @@ export function App() {
     return (
       <main className="grid h-full place-items-center p-6">
         <div className="glass max-w-md rounded-panel p-6">
-          <h1 className="text-lg font-semibold">Pane cannot reach its local server</h1>
-          <p className="mt-2 text-sm text-muted">{loadError}. Start it with npm start in the pane folder, then reload this page.</p>
+          <h1 className="text-lg font-semibold">Ostler cannot reach its local server</h1>
+          <p className="mt-2 text-sm text-muted">{loadError}. Start it with npm start in the ostler folder, then reload this page.</p>
         </div>
       </main>
     );
@@ -455,7 +455,7 @@ export function App() {
         {(notice || (state && !state.claude.version)) && (
           <p role="alert" className="flex items-start gap-2 border-b border-line px-5 py-2 text-sm text-danger md:px-8">
             <WarningTriangle width={16} height={16} strokeWidth={1.8} className="mt-0.5 shrink-0" aria-hidden />
-            {notice || `Could not run "${state?.claude.bin}". Install Claude Code or start Pane with CLAUDE_BIN set to its full path.`}
+            {notice || `Could not run "${state?.claude.bin}". Install Claude Code or start Ostler with CLAUDE_BIN set to its full path.`}
           </p>
         )}
 

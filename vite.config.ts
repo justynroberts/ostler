@@ -6,7 +6,7 @@ const { version } = JSON.parse(readFileSync(new URL('./package.json', import.met
 
 export default defineConfig({
   plugins: [react()],
-  define: { __PANE_VERSION__: JSON.stringify(version) },
+  define: { __OSTLER_VERSION__: JSON.stringify(version) },
   server: {
     port: 4748,
     strictPort: true,

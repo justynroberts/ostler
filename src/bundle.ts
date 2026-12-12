@@ -1,4 +1,4 @@
-// A whole Pane setup as one file: every server, its set and switch, and the run
+// A whole Ostler setup as one file: every server, its set and switch, and the run
 // settings. Sign-in tokens are never in it, because the browser never has them.
 import type { McpConfig, McpServer, PermissionMode, Settings } from './types';
 
@@ -25,7 +25,7 @@ export function makeBundle(servers: McpServer[], settings: Settings, home: strin
   const cwd = home && (settings.cwd === home || settings.cwd.startsWith(`${home}/`)) ? `~${settings.cwd.slice(home.length)}` : settings.cwd;
   return JSON.stringify(
     {
-      pane: 1,
+      ostler: 1,
       exported: new Date().toISOString(),
       settings: { ...settings, cwd },
       servers: servers.map((s) => ({ name: s.name, enabled: s.enabled, ...(s.group ? { group: s.group } : {}), config: s.config })),
@@ -41,7 +41,7 @@ function usableConfig(config: unknown): config is McpConfig {
   return (typeof c.url === 'string' && !!c.url) || (typeof c.command === 'string' && !!c.command);
 }
 
-/** Reads a Pane export, or a .mcp.json / Claude Desktop config as servers only. Throws if it is neither. */
+/** Reads a Ostler export, or a .mcp.json / Claude Desktop config as servers only. Throws if it is neither. */
 export function readBundle(text: string): Bundle {
   let json: any;
   try {
@@ -49,7 +49,7 @@ export function readBundle(text: string): Bundle {
   } catch {
     throw new Error('That file is not JSON.');
   }
-  if (!json || typeof json !== 'object') throw new Error('That file does not hold a Pane setup.');
+  if (!json || typeof json !== 'object') throw new Error('That file does not hold a Ostler setup.');
 
   let entries: BundleServer[];
   let settings: Settings | null = null;
@@ -72,7 +72,7 @@ export function readBundle(text: string): Bundle {
   } else if (json.mcpServers && typeof json.mcpServers === 'object') {
     entries = Object.entries(json.mcpServers).map(([name, config]) => ({ name, enabled: false, config: config as McpConfig }));
   } else {
-    throw new Error('That file does not hold a Pane setup or an MCP server list.');
+    throw new Error('That file does not hold a Ostler setup or an MCP server list.');
   }
 
   const seen = new Set<string>();

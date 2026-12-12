@@ -43,7 +43,7 @@ export function SettingsDialog({ open, settings, onClose, onSave, otlp, onSaveOt
     const url = URL.createObjectURL(new Blob([makeBundle(servers, settings, home)], { type: 'application/json' }));
     const link = document.createElement('a');
     link.href = url;
-    link.download = `pane-setup-${new Date().toISOString().slice(0, 10)}.json`;
+    link.download = `ostler-setup-${new Date().toISOString().slice(0, 10)}.json`;
     link.click();
     setTimeout(() => URL.revokeObjectURL(url), 1000);
   };

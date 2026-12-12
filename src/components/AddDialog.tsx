@@ -224,7 +224,7 @@ export function AddDialog({ open, editing, existing, groups, onClose, onAdd, onU
               {quickError ? (
                 <p className="hint text-danger">{quickError}</p>
               ) : (
-                <p className="hint">That is all most servers need. If a URL wants a sign-in, Pane offers it straight after.</p>
+                <p className="hint">That is all most servers need. If a URL wants a sign-in, Ostler offers it straight after.</p>
               )}
             </form>
           )}

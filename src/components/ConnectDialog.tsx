@@ -237,7 +237,7 @@ export function ConnectDialog({ server, onClose, onServers }: Props) {
                 <CheckCircle {...icon} className="text-accent" />
                 {server?.authKind === 'key' ? `A key is saved and sent as the ${server.authHeader || 'Authorization'} header.` : 'Signed in with OAuth.'}
               </p>
-              <p className="hint">Pane keeps it on this Mac and never shows it again. Claude only sees it inside the server config for a run.</p>
+              <p className="hint">Ostler keeps it on this Mac and never shows it again. Claude only sees it inside the server config for a run.</p>
               <div className="flex justify-end gap-2">
                 <button className="btn btn-quiet text-danger" onClick={disconnect} disabled={busy}>
                   {server?.authKind === 'key' ? 'Remove key' : 'Sign out'}

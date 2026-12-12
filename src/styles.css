@@ -153,75 +153,75 @@ body {
 }
 
 /* Rendered assistant text */
-.prose-pane {
+.prose-ostler {
   max-width: 72ch;
   text-wrap: pretty;
 }
-.prose-pane > * + * {
+.prose-ostler > * + * {
   margin-top: 0.7em;
 }
-.prose-pane h1,
-.prose-pane h2,
-.prose-pane h3 {
+.prose-ostler h1,
+.prose-ostler h2,
+.prose-ostler h3 {
   font-weight: 650;
   line-height: 1.2;
   margin-top: 1.3em;
   letter-spacing: -0.01em;
 }
-.prose-pane h1 {
+.prose-ostler h1 {
   font-size: 1.2rem;
 }
-.prose-pane h2 {
+.prose-ostler h2 {
   font-size: 1.0625rem;
 }
-.prose-pane ul,
-.prose-pane ol {
+.prose-ostler ul,
+.prose-ostler ol {
   padding-left: 1.3em;
 }
-.prose-pane ul {
+.prose-ostler ul {
   list-style: disc;
 }
-.prose-pane ol {
+.prose-ostler ol {
   list-style: decimal;
 }
-.prose-pane li + li {
+.prose-ostler li + li {
   margin-top: 0.25em;
 }
-.prose-pane a {
+.prose-ostler a {
   color: var(--color-accent);
   text-decoration: underline;
   text-underline-offset: 2px;
 }
-.prose-pane code {
+.prose-ostler code {
   font-family: 'Commit Mono', ui-monospace, Menlo, monospace;
   font-size: 0.86em;
   background: var(--color-sunken);
   border-radius: 4px;
   padding: 0.1em 0.35em;
 }
-.prose-pane pre {
+.prose-ostler pre {
   background: var(--color-sunken);
   border: 1px solid var(--color-line);
   border-radius: var(--radius-control);
   padding: 0.75rem 0.9rem;
   overflow-x: auto;
 }
-.prose-pane pre code {
+.prose-ostler pre code {
   background: none;
   padding: 0;
 }
-.prose-pane table {
+.prose-ostler table {
   border-collapse: collapse;
   font-size: 0.875rem;
   font-variant-numeric: tabular-nums;
 }
-.prose-pane th,
-.prose-pane td {
+.prose-ostler th,
+.prose-ostler td {
   border-bottom: 1px solid var(--color-line);
   padding: 0.3rem 0.9rem 0.3rem 0;
   text-align: left;
 }
-.prose-pane blockquote {
+.prose-ostler blockquote {
   border-left: 2px solid var(--color-line);
   padding-left: 0.9em;
   color: var(--color-muted);

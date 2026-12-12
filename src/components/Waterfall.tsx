@@ -67,11 +67,11 @@ export function Waterfall({ trace, collector, onSend }: Props) {
   const sessionId = String(list[0]?.span.attrs['gen_ai.conversation.id'] || '');
 
   const download = () => {
-    const body = JSON.stringify(toOtlp(trace, { version: __PANE_VERSION__, sessionId }), null, 2);
+    const body = JSON.stringify(toOtlp(trace, { version: __OSTLER_VERSION__, sessionId }), null, 2);
     const url = URL.createObjectURL(new Blob([body], { type: 'application/json' }));
     const link = document.createElement('a');
     link.href = url;
-    link.download = `pane-trace-${new Date(trace.start).toISOString().slice(0, 19).replace(/[:T]/g, '-')}.json`;
+    link.download = `ostler-trace-${new Date(trace.start).toISOString().slice(0, 19).replace(/[:T]/g, '-')}.json`;
     link.click();
     setTimeout(() => URL.revokeObjectURL(url), 1000);
   };

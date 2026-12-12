@@ -141,7 +141,7 @@ test('finds a registration endpoint listed only in a second metadata document', 
     assert.equal(authUrl.searchParams.get('client_id'), 'pd-client');
     assert.equal(authUrl.searchParams.get('scope'), null, 'a 40-scope catalogue is not requested wholesale');
     assert.equal(started.pending.tokenEndpoint, `${base}/global/oauth/token`);
-    assert.equal(registered.client_name, 'Pane');
+    assert.equal(registered.client_name, 'Ostler');
   } finally {
     server.close();
   }

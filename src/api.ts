@@ -53,7 +53,7 @@ export async function inspect(name: string): Promise<Inspection> {
 
 export type SignInError = Error & { ownApp?: boolean; redirectUri?: string };
 
-/** Starts an OAuth sign-in. Pass your own client ID for servers that do not let Pane register itself. */
+/** Starts an OAuth sign-in. Pass your own client ID for servers that do not let Ostler register itself. */
 export async function startSignIn(name: string, own?: { clientId: string; clientSecret?: string }): Promise<{ url: string }> {
   const res = await post('/api/oauth/start', { name, ...own });
   const body = await res.json().catch(() => ({}));

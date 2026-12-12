@@ -1,0 +1,249 @@
+<!doctype html>
+<!-- MIT License - Copyright (c) fintonlabs.com -->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Ostler: choose exactly which MCP servers Claude gets</title>
+<meta name="description" content="A Mac app for Claude Code. Switch MCP servers in and out per run, see what each one gives the model, connect any server, and trace every run as a waterfall.">
+<link rel="icon" href="logo.svg" type="image/svg+xml">
+<meta property="og:title" content="Ostler">
+<meta property="og:description" content="Choose exactly which MCP servers Claude gets, and see what every run did with them.">
+<meta property="og:image" content="https://justynroberts.github.io/ostler/shots/main.png">
+<style>
+/* MIT License - Copyright (c) fintonlabs.com */
+@font-face { font-family: 'Hanken Grotesk'; src: url(fonts/hanken-grotesk-latin-wght-normal.woff2) format('woff2'); font-weight: 100 900; font-display: swap; }
+@font-face { font-family: 'Commit Mono'; src: url(fonts/commit-mono-latin-400.woff2) format('woff2'); font-weight: 400; font-display: swap; }
+
+:root {
+  --bg: oklch(97.2% 0.006 210);
+  --surface: oklch(99.4% 0.003 210);
+  --sunken: oklch(94.5% 0.008 210);
+  --line: oklch(89% 0.01 210);
+  --text: oklch(25% 0.02 225);
+  --muted: oklch(48% 0.02 220);
+  --accent: oklch(47% 0.095 195);
+  --accent-hover: oklch(42% 0.095 195);
+  --accent-text: oklch(98.5% 0.01 195);
+  --mono: 'Commit Mono', ui-monospace, Menlo, monospace;
+}
+* { box-sizing: border-box; }
+html { -webkit-text-size-adjust: 100%; }
+body { margin: 0; background: var(--bg); color: var(--text); font: 16px/1.6 'Hanken Grotesk', 'Helvetica Neue', sans-serif; }
+a { color: var(--accent); }
+a:hover { color: var(--accent-hover); }
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; border-radius: 4px; }
+code, kbd { font-family: var(--mono); font-size: 0.9em; }
+code { background: var(--sunken); padding: 1px 5px; border-radius: 4px; }
+.wrap { max-width: 1120px; margin: 0 auto; padding: 0 24px; }
+
+header.top { border-bottom: 1px solid var(--line); background: var(--surface); }
+header.top .wrap { display: flex; align-items: center; gap: 24px; height: 60px; }
+.brand { display: flex; align-items: center; gap: 10px; font-weight: 650; font-size: 18px; color: var(--text); text-decoration: none; }
+.brand img { width: 28px; height: 28px; }
+nav { display: flex; gap: 20px; margin-left: auto; font-size: 15px; }
+nav a { color: var(--muted); text-decoration: none; }
+nav a:hover { color: var(--text); }
+.icon-btn { display: inline-grid; place-items: center; width: 32px; height: 32px; border: 1px solid var(--line); border-radius: 8px; background: var(--surface); color: var(--muted); cursor: pointer; }
+.icon-btn:hover { color: var(--text); background: var(--sunken); }
+
+.intro { padding: 64px 0 40px; display: grid; grid-template-columns: minmax(0, 1fr); gap: 16px; max-width: 760px; }
+h1 { font-size: 44px; line-height: 1.1; letter-spacing: -0.02em; margin: 0; font-weight: 700; }
+.lede { font-size: 19px; color: var(--muted); margin: 0; }
+.actions { display: flex; flex-wrap: wrap; gap: 12px; margin-top: 12px; }
+.btn { display: inline-flex; align-items: center; gap: 8px; height: 44px; padding: 0 18px; border-radius: 8px; font-weight: 600; font-size: 16px; text-decoration: none; border: 1px solid var(--line); background: var(--surface); color: var(--text); transition: background-color 150ms ease-out; }
+.btn:hover { background: var(--sunken); color: var(--text); }
+.btn-primary { background: var(--accent); border-color: var(--accent); color: var(--accent-text); }
+.btn-primary:hover { background: var(--accent-hover); color: var(--accent-text); }
+.meta { font-size: 14px; color: var(--muted); margin: 4px 0 0; }
+.meta a { color: var(--muted); }
+
+.shot { display: block; width: 100%; height: auto; border: 1px solid var(--line); border-radius: 10px; background: var(--surface); box-shadow: 0 2px 8px rgba(0, 0, 0, 0.06); }
+
+section { padding: 56px 0; border-top: 1px solid var(--line); }
+section:first-of-type { border-top: 0; }
+h2 { font-size: 26px; letter-spacing: -0.01em; margin: 0 0 8px; }
+h3 { font-size: 18px; margin: 0 0 6px; }
+.feature { display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 7fr); gap: 40px; align-items: center; padding: 28px 0; }
+.feature p { margin: 0; color: var(--muted); }
+.feature .shot { max-height: 460px; object-fit: cover; object-position: top left; }
+.feature .shot.dialog { width: auto; max-width: 100%; max-height: none; justify-self: center; }
+.feature .shot.narrow { width: auto; max-width: 296px; justify-self: center; }
+
+ol.steps { padding-left: 1.3em; margin: 16px 0 0; display: grid; gap: 14px; max-width: 760px; }
+ol.steps li { padding-left: 6px; }
+ol.steps li strong { display: block; }
+details { margin-top: 24px; max-width: 760px; border: 1px solid var(--line); border-radius: 8px; background: var(--surface); padding: 12px 16px; }
+summary { cursor: pointer; font-weight: 600; }
+pre { background: var(--sunken); border-radius: 8px; padding: 12px 14px; overflow-x: auto; font: 14px/1.5 var(--mono); }
+
+ul.downloads { list-style: none; padding: 0; margin: 16px 0 0; display: grid; gap: 8px; max-width: 760px; }
+ul.downloads li { display: flex; justify-content: space-between; gap: 16px; padding: 12px 16px; border: 1px solid var(--line); border-radius: 8px; background: var(--surface); }
+ul.downloads span { color: var(--muted); font-size: 14px; }
+
+footer { border-top: 1px solid var(--line); padding: 28px 0 48px; color: var(--muted); font-size: 14px; }
+footer .wrap { display: flex; justify-content: space-between; gap: 16px; flex-wrap: wrap; }
+
+dialog { border: 1px solid var(--line); border-radius: 10px; padding: 20px 22px; max-width: 360px; color: var(--text); background: var(--surface); box-shadow: 0 2px 8px rgba(0, 0, 0, 0.1); }
+dialog::backdrop { background: rgba(20, 30, 35, 0.35); }
+dialog header { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 8px; }
+dialog h2 { font-size: 18px; margin: 0; display: flex; align-items: center; gap: 10px; }
+dialog p { margin: 8px 0 0; }
+
+@media (max-width: 760px) {
+  h1 { font-size: 34px; }
+  .intro { padding-top: 40px; }
+  nav a.wide { display: none; }
+  .feature { grid-template-columns: minmax(0, 1fr); gap: 16px; }
+  ul.downloads li { flex-direction: column; gap: 2px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation-duration: .01ms !important; animation-iteration-count: 1 !important; transition-duration: .01ms !important; }
+}
+</style>
+</head>
+<body>
+<header class="top">
+  <div class="wrap">
+    <a class="brand" href="#"><img src="logo.svg" alt="">Ostler</a>
+    <nav aria-label="Page">
+      <a class="wide" href="#features">What it does</a>
+      <a href="#install">Install</a>
+      <a href="#downloads">Downloads</a>
+      <a class="wide" href="https://github.com/justynroberts/ostler">Source</a>
+    </nav>
+    <button class="icon-btn" id="info-btn" aria-label="About this app">
+      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><circle cx="12" cy="12" r="10"/><path d="M12 11.5v5M12 7.5v.01" stroke-linecap="round"/></svg>
+    </button>
+  </div>
+</header>
+
+<main class="wrap">
+  <div class="intro">
+    <h1>Choose exactly which MCP servers Claude gets.</h1>
+    <p class="lede">Ostler is a Mac app for Claude Code. Switch servers on for the job in hand, see what each one gives the model, and watch every run as a waterfall of model and tool calls.</p>
+    <div class="actions">
+      <a class="btn btn-primary" id="dl" href="https://github.com/justynroberts/ostler/releases/download/v0.3.0/Ostler-0.3.0.dmg">
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M12 4v12m0 0-5-5m5 5 5-5M5 20h14" stroke-linecap="round" stroke-linejoin="round"/></svg>
+        Download Ostler <span id="dl-version" class="dl-ver">0.3.0</span>
+      </a>
+      <a class="btn" href="#install">How to install</a>
+    </div>
+    <p class="meta">macOS 12 or later · Apple silicon and Intel · signed and notarised · <span id="dl-size">236 MB</span></p>
+    <p class="meta"><a id="dl-notes" class="dl-tag" href="https://github.com/justynroberts/ostler/releases/tag/v0.3.0">Release notes</a> · <a href="https://github.com/justynroberts/ostler">Source on GitHub</a></p>
+  </div>
+
+  <img class="shot" src="shots/main.png" width="1440" height="900" alt="Ostler with the filesystem server switched on: Claude has listed, searched and read two notes to answer a question, and the waterfall below shows the run's model and tool calls on a timeline.">
+
+  <section id="features">
+    <h2>What it does</h2>
+
+    <div class="feature">
+      <div>
+        <h3>One switch per server</h3>
+        <p>Every server you add sits in the rail with a switch. What is on is exactly what the next run gets, nothing from your global Claude config leaks in. Group servers into sets and flip a whole set at once.</p>
+      </div>
+      <img class="shot narrow" src="shots/rail.png" width="296" height="420" loading="lazy" alt="The rail of servers with switches: filesystem on, the rest off, pagerduty and sentry grouped into an Incident set.">
+    </div>
+
+    <div class="feature">
+      <div>
+        <h3>See what a server gives the model</h3>
+        <p>Open any server to read its tools, prompts, resources and instructions before you let Claude near it. Filter a long tool list down to what matters.</p>
+      </div>
+      <img class="shot dialog" src="shots/tools-dialog.png" width="679" height="600" loading="lazy" alt="The tools list for the filesystem server, sixteen tools with their descriptions and parameter counts.">
+    </div>
+
+    <div class="feature">
+      <div>
+        <h3>Connect anything</h3>
+        <p>Remote servers sign in with OAuth when they allow it. When they do not, paste an API key in whatever header the server expects, or use your own OAuth app. Keys stay on your Mac and are never shown back.</p>
+      </div>
+      <img class="shot dialog" src="shots/connect-dialog.png" width="559" height="485" loading="lazy" alt="The Connect dialog for PagerDuty, offering an API key sent as Authorization: Token token=, with your own OAuth app as an alternative.">
+    </div>
+
+    <div class="feature">
+      <div>
+        <h3>Trace every run</h3>
+        <p>Each answer ends with a waterfall: start-up, every model call with tokens and time to first token, every tool call, subagents nested. Download it as OTLP JSON or send it to your own collector.</p>
+      </div>
+      <img class="shot dialog" src="shots/waterfall.png" width="638" height="589" loading="lazy" alt="A waterfall of one run: start and connect, three model calls and three filesystem tool calls, with the details of a model call open below.">
+    </div>
+  </section>
+
+  <section id="install">
+    <h2>Install</h2>
+    <ol class="steps">
+      <li><strong>Download and drag to Applications.</strong> Open the disk image from the button above and drag Ostler onto the Applications folder. It is signed and notarised, so it opens without warnings.</li>
+      <li><strong>Have Claude Code on this Mac.</strong> Ostler runs Claude Code for you, so it needs the <code>claude</code> command installed and signed in. If you have not set it up yet, follow <a href="https://docs.claude.com/en/docs/claude-code/setup">Anthropic's setup guide</a>, run <code>claude</code> once in Terminal and sign in.</li>
+      <li><strong>Add your servers.</strong> Open Ostler and choose Add. Paste a server's URL or the command that starts it and press Enter, or pick one from the list. If a server wants a sign-in or a key, Ostler asks.</li>
+      <li><strong>Switch on what you need and ask.</strong> Turn on the servers for the job, type your question, and read the answer with its waterfall underneath.</li>
+    </ol>
+
+    <details>
+      <summary>Build from source</summary>
+      <p>Needs Node 20 or later and Claude Code.</p>
+<pre>git clone https://github.com/justynroberts/ostler
+cd ostler
+npm install
+npm start        # browser version on http://localhost:4747
+npm run app      # the Mac app</pre>
+    </details>
+  </section>
+
+  <section id="downloads">
+    <h2>Downloads</h2>
+    <ul class="downloads">
+      <li><a class="dl-dmg" href="https://github.com/justynroberts/ostler/releases/download/v0.3.0/Ostler-0.3.0.dmg">Ostler-<span class="dl-ver">0.3.0</span>.dmg</a><span>The app, for Apple silicon and Intel</span></li>
+      <li><a class="dl-tag" href="https://github.com/justynroberts/ostler/releases/tag/v0.3.0">Release notes for <span class="dl-ver">0.3.0</span></a><span>What changed in this version</span></li>
+      <li><a href="https://github.com/justynroberts/ostler/releases/latest">Latest release</a><span>Always the newest version</span></li>
+      <li><a href="https://github.com/justynroberts/ostler/releases">All releases</a><span>Every version, including those released as Pane</span></li>
+    </ul>
+  </section>
+</main>
+
+<footer>
+  <div class="wrap">
+    <span>Made by <a href="https://fintonlabs.com" target="_blank" rel="noopener">FintonLabs</a></span>
+    <span>MIT licence · <a href="https://github.com/justynroberts/ostler">github.com/justynroberts/ostler</a></span>
+  </div>
+</footer>
+
+<dialog id="about-dialog" aria-labelledby="about-title">
+  <header>
+    <h2 id="about-title"><img src="logo.svg" alt="" width="28" height="28">Ostler <span class="dl-ver">0.3.0</span></h2>
+    <button class="icon-btn about-close" aria-label="Close">
+      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18" stroke-linecap="round"/></svg>
+    </button>
+  </header>
+  <p>A Mac app for choosing which MCP servers Claude Code gets, and tracing what it does with them.</p>
+  <p>Made by <a href="https://fintonlabs.com" target="_blank" rel="noopener">FintonLabs</a></p>
+</dialog>
+
+<script>
+(function () {
+  // The download links are baked with the version current at release time, so they work with no
+  // JavaScript. This upgrades them to the newest release if there is one, and fails silently.
+  fetch('https://api.github.com/repos/justynroberts/ostler/releases/latest', { headers: { Accept: 'application/vnd.github+json' } })
+    .then(function (r) { return r.ok ? r.json() : null; })
+    .then(function (rel) {
+      if (!rel || !rel.assets) return;
+      var dmg = rel.assets.filter(function (a) { return /^Ostler-.*\.dmg$/.test(a.name); })[0];
+      if (!dmg) return;
+      var version = String(rel.tag_name || '').replace(/^v/, '');
+      var set = function (sel, fn) { [].forEach.call(document.querySelectorAll(sel), fn); };
+      set('#dl, .dl-dmg', function (a) { a.href = dmg.browser_download_url; });
+      set('#dl-notes, .dl-tag', function (a) { a.href = rel.html_url; });
+      set('.dl-ver', function (el) { el.textContent = version; });
+      document.getElementById('dl-size').textContent = Math.round(dmg.size / 1048576) + ' MB';
+    })
+    .catch(function () {});
+
+  var dlg = document.getElementById('about-dialog');
+  document.getElementById('info-btn').addEventListener('click', function () { dlg.showModal(); });
+  dlg.querySelector('.about-close').addEventListener('click', function () { dlg.close(); });
+  dlg.addEventListener('click', function (e) { if (e.target === dlg) dlg.close(); });
+})();
+</script>
+</body>
+</html>

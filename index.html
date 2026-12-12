@@ -1,13 +1,27 @@
 <!doctype html>
+<!-- MIT License - Copyright (c) fintonlabs.com -->
 <html lang="en">
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <title>Pane</title>
+    <title>Ostler</title>
+    <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
     <script>
       (function () {
         try {
-          var t = localStorage.getItem('pane.theme') || 'light';
+          // Ostler was called Pane: bring its saved sessions, theme and rail state across once.
+          if (!localStorage.getItem('ostler.migrated')) {
+            for (var i = 0; i < localStorage.length; i++) {
+              var k = localStorage.key(i);
+              if (k && k.indexOf('pane.') === 0 && localStorage.getItem('ostler.' + k.slice(5)) === null) {
+                localStorage.setItem('ostler.' + k.slice(5), localStorage.getItem(k));
+              }
+            }
+            localStorage.setItem('ostler.migrated', '1');
+          }
+        } catch (e) {}
+        try {
+          var t = localStorage.getItem('ostler.theme') || 'light';
           var dark = t === 'dark' || (t === 'auto' && matchMedia('(prefers-color-scheme: dark)').matches);
           document.documentElement.classList.toggle('dark', dark);
         } catch (e) {}

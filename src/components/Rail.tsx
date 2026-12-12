@@ -19,6 +19,7 @@ import {
 } from 'iconoir-react';
 import { describe, isRemote, type McpServer } from '../types';
 import { ThemeSwitch } from './ThemeSwitch';
+import { AboutButton } from './AboutButton';
 
 const STATUS_WORDS: Record<string, string> = {
   connected: 'Connected last turn',
@@ -27,7 +28,7 @@ const STATUS_WORDS: Record<string, string> = {
   pending: 'Was still connecting last turn',
 };
 
-const COLLAPSED_KEY = 'pane.collapsedSets';
+const COLLAPSED_KEY = 'ostler.collapsedSets';
 const icon = { width: 16, height: 16, strokeWidth: 1.7, 'aria-hidden': true } as const;
 
 interface Props {
@@ -187,7 +188,7 @@ export function Rail(props: Props) {
   return (
     <aside className="glass fluted flex h-full min-h-0 w-full flex-col rounded-panel" aria-label="MCP servers">
       <div className="flex items-center gap-1 px-3 pb-2 pt-3">
-        <h1 className="pl-1 text-lg font-semibold tracking-tight">Pane</h1>
+        <h1 className="pl-1 text-lg font-semibold tracking-tight">Ostler</h1>
         <p className="min-w-0 flex-1 truncate pl-1 text-xs tabular-nums text-muted" aria-live="polite">
           {servers.length ? `${on} of ${servers.length} on` : ''}
         </p>
@@ -275,8 +276,11 @@ export function Rail(props: Props) {
 
       <div className="flex items-center justify-between gap-2 border-t border-line px-3 py-2">
         <ThemeSwitch />
-        <span className="truncate text-xs text-muted" title={claudeVersion || undefined}>
-          {claudeVersion ? `claude ${claudeVersion.split(' ')[0]}` : 'claude not found'}
+        <span className="flex min-w-0 items-center gap-1">
+          <span className="truncate text-xs text-muted" title={claudeVersion || undefined}>
+            {claudeVersion ? `claude ${claudeVersion.split(' ')[0]}` : 'claude not found'}
+          </span>
+          <AboutButton />
         </span>
       </div>
     </aside>

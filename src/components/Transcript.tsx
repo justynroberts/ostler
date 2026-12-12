@@ -91,7 +91,7 @@ export function Transcript({ items, draft, running, collector, onSendTrace }: Tr
               );
             case 'assistant':
               return (
-                <div key={i} className="prose-pane">
+                <div key={i} className="prose-ostler">
                   <ReactMarkdown remarkPlugins={[remarkGfm]}>{item.text}</ReactMarkdown>
                 </div>
               );
@@ -122,7 +122,7 @@ export function Transcript({ items, draft, running, collector, onSendTrace }: Tr
           }
         })}
         {draft && (
-          <div className="prose-pane">
+          <div className="prose-ostler">
             <ReactMarkdown remarkPlugins={[remarkGfm]}>{draft}</ReactMarkdown>
           </div>
         )}

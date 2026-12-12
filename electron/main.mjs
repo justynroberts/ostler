@@ -1,16 +1,17 @@
 // MIT License - Copyright (c) fintonlabs.com
 //
-// The Mac app: starts Pane's own backend inside this process and shows it in a
+// The Mac app: starts Ostler's own backend inside this process and shows it in a
 // window. Nothing about the backend changes; it is the same server `npm start`
-// runs, on the same port, with the same ~/.pane state.
+// runs, on the same port, with the same ~/.ostler state.
 import { app, BrowserWindow, dialog, shell } from 'electron';
 import { execFileSync } from 'node:child_process';
+import fs from 'node:fs';
 import net from 'node:net';
 import os from 'node:os';
 import path from 'node:path';
 
-const SMOKE = process.env.PANE_SMOKE === '1';
-const PREFERRED_PORT = Number(process.env.PANE_PORT || 4747);
+const SMOKE = process.env.OSTLER_SMOKE === '1';
+const PREFERRED_PORT = Number(process.env.OSTLER_PORT || 4747);
 
 // An app started from Finder gets launchd's PATH (/usr/bin:/bin:...), not the
 // one in your terminal, so `claude`, `npx` and `uvx` would all be missing.
@@ -20,12 +21,12 @@ function repairPath() {
   const parts = [];
   try {
     const shellBin = process.env.SHELL || '/bin/zsh';
-    const out = execFileSync(shellBin, ['-ilc', 'printf "__PANE__%s__PANE__" "$PATH"'], {
+    const out = execFileSync(shellBin, ['-ilc', 'printf "__OSTLER__%s__OSTLER__" "$PATH"'], {
       encoding: 'utf8',
       timeout: 5000,
       stdio: ['ignore', 'pipe', 'ignore'],
     });
-    const found = out.match(/__PANE__(.*?)__PANE__/s);
+    const found = out.match(/__OSTLER__(.*?)__OSTLER__/s);
     if (found) parts.push(...found[1].split(':'));
   } catch {
     /* no usable login shell: the fallbacks below still cover the common cases */
@@ -76,7 +77,7 @@ async function waitForServer(origin) {
     }
     await new Promise((r) => setTimeout(r, 100));
   }
-  throw new Error(`Pane's backend did not start on ${origin}`);
+  throw new Error(`Ostler's backend did not start on ${origin}`);
 }
 
 let origin = '';
@@ -101,7 +102,7 @@ function createWindow() {
     minWidth: 720,
     minHeight: 480,
     show: !SMOKE,
-    title: 'Pane',
+    title: 'Ostler',
     backgroundColor: '#f4f7f8',
     webPreferences: { contextIsolation: true, nodeIntegration: false, sandbox: true },
   });
@@ -130,7 +131,7 @@ function createWindow() {
 // draw its interface on a machine that has none of this checkout around it.
 async function smoke(window) {
   const fail = (why) => {
-    console.error(`PANE_SMOKE_FAIL ${why}`);
+    console.error(`OSTLER_SMOKE_FAIL ${why}`);
     app.exit(1);
   };
   const timer = setTimeout(() => fail('timed out'), 30_000);
@@ -146,13 +147,28 @@ async function smoke(window) {
       }
       clearTimeout(timer);
       if (!drawn) return fail('the page loaded but drew no controls');
-      console.log(`PANE_SMOKE_OK ${drawn} controls at ${origin}`);
+      console.log(`OSTLER_SMOKE_OK ${drawn} controls at ${origin}`);
       app.exit(0);
     } catch (err) {
       fail(err.message);
     }
   });
 }
+
+// Ostler was called Pane until 0.3.0. Its window kept sessions and preferences in the Pane
+// profile; copy that profile across once so they survive the rename. The old one is left alone.
+function adoptLegacyProfile() {
+  if (SMOKE) return;
+  const current = app.getPath('userData');
+  const legacy = path.join(app.getPath('appData'), 'Pane');
+  if (fs.existsSync(current) || !fs.existsSync(legacy)) return;
+  try {
+    fs.cpSync(legacy, current, { recursive: true, filter: (src) => !/Singleton(Lock|Socket|Cookie)$/.test(src) });
+  } catch {
+    /* start with a fresh profile */
+  }
+}
+adoptLegacyProfile();
 
 if (!SMOKE && !app.requestSingleInstanceLock()) {
   app.quit();
@@ -167,7 +183,7 @@ if (!SMOKE && !app.requestSingleInstanceLock()) {
     try {
       repairPath();
       const port = (await portIsFree(PREFERRED_PORT)) ? PREFERRED_PORT : await anyFreePort();
-      process.env.PANE_PORT = String(port);
+      process.env.OSTLER_PORT = String(port);
       origin = `http://localhost:${port}`;
       await import('../server/index.mjs');
       await waitForServer(origin);
@@ -175,10 +191,10 @@ if (!SMOKE && !app.requestSingleInstanceLock()) {
       if (SMOKE) smoke(window);
     } catch (err) {
       if (SMOKE) {
-        console.error(`PANE_SMOKE_FAIL ${err.message}`);
+        console.error(`OSTLER_SMOKE_FAIL ${err.message}`);
         app.exit(1);
       }
-      dialog.showErrorBox('Pane could not start', err.message || String(err));
+      dialog.showErrorBox('Ostler could not start', err.message || String(err));
       app.exit(1);
     }
   });

@@ -1,14 +1,23 @@
-# Pane
+<img src="site/icon-512.png" alt="" width="96" height="96">
 
-A glass front end for `claude -p` where MCP servers are switches. Every message
-runs a fresh `claude -p` with exactly the servers you have switched on and
-nothing from your global config (`--strict-mcp-config`), then resumes the same
-session so the conversation carries on.
+# Ostler
+
+Choose exactly which MCP servers Claude gets. Ostler is a Mac app (and a local web app) for
+Claude Code: every MCP server is a switch, every message runs a fresh `claude -p` with exactly the
+servers you have switched on and nothing from your global config (`--strict-mcp-config`), and every
+answer ends with a waterfall of the model and tool calls it made.
+
+**Site and download: https://justynroberts.github.io/ostler/**
+
+![Ostler answering from the filesystem server, with the run's waterfall underneath](site/shots/main.png)
+
+Ostler was called Pane until 0.3.0. It picks up a Pane setup (`~/.pane`) and its saved sessions
+on first start.
 
 ## Get the Mac app
 
-Download the disk image from the [latest release](https://github.com/justynroberts/pane/releases/latest),
-open it and drag Pane to Applications. It is signed and notarised, runs on Apple silicon and Intel
+Download the disk image from the [latest release](https://github.com/justynroberts/ostler/releases/latest),
+open it and drag Ostler to Applications. It is signed and notarised, runs on Apple silicon and Intel
 (macOS 12 or later), and needs Claude Code installed and signed in (`claude` works in your terminal).
 Node is not needed.
 
@@ -33,6 +42,7 @@ Safari use File > Add to Dock.
 
 - Flip a switch in the rail, or press Option+1 to Option+9. Option+0 switches everything off.
 - Give servers a Set (PagerDuty, Dash0, whatever you like) under Edit and the set gets one master switch. Shift+Option+1 to 9 flips a whole set.
+- The key button on a remote server opens Connect: OAuth sign-in when the server allows Ostler to register, otherwise an API key sent in the header format the server expects (`Bearer`, `Token token=`, or a header you name), or your own OAuth app's client ID. Keys and tokens stay in the backend and are never shown back.
 - "Tools" on any server connects to it directly and shows what it gives the model: tools with their parameters, prompt templates, resources, and the instructions it adds to the system prompt. No chat turn needed.
 - The rail is built for long lists: one line per server, sets fold away, a filter box appears past six servers, and the funnel icon shows only what is on. Option+B hides the rail altogether.
 - Icons carry the state: a tick for connected last turn, a warning for failed or needs sign-in, a key for signed in. Hover any icon or name for the detail.
@@ -54,7 +64,7 @@ token, stop reason, which server, input and result sizes, and the error if it fa
 
 Some things to know when reading it:
 
-- Times are when Pane saw each event arrive from claude, to the millisecond. claude's events carry no times of their own.
+- Times are when Ostler saw each event arrive from claude, to the millisecond. claude's events carry no times of their own.
 - MCP servers connect in parallel and claude only reports how each ended up, so start-up is one bar with each server's status in its details.
 - Agents run in the background in current Claude Code: the Agent call answers at once, and its bar runs until the agent reports back. Subagents stream no events of their own, so their model calls are inferred from the messages either side, and say so in their details.
 - A tool's time includes any hooks you have on it. A Bash call that takes 12 seconds to run `ls` is usually a hook.
@@ -67,14 +77,14 @@ Export the trace as OTLP/JSON, using the GenAI semantic conventions (`chat`, `ex
 - **Send to collector** posts it to the OTLP/HTTP endpoint set under Run settings, with any headers it needs
   (for example `Authorization: Bearer …` and `Dash0-Dataset: …`). "Send every run" does this automatically.
 
-The collector's header values are kept in `~/.pane/state.json` and never sent to the browser. The
+The collector's header values are kept in `~/.ostler/state.json` and never sent to the browser. The
 settings show them as `(saved)`, and they are left out of the setup export.
 
 ## Adding servers
 
-The quick way: choose "Add server", paste a URL or the command that starts the server, press Enter. Pane names it for you.
+The quick way: choose "Add server", paste a URL or the command that starts the server, press Enter. Ostler names it for you.
 
-If a remote server wants a sign-in, a "Sign in" button appears on it. Pane handles the OAuth flow (discovery, client registration, PKCE), keeps the token in its own state file and refreshes it. The token is passed to claude as a header for that turn only, and never goes into your Claude config.
+If a remote server wants a sign-in, a "Connect" button appears on it. Ostler handles the OAuth flow (discovery, client registration, PKCE), keeps the token in its own state file and refreshes it. The token is passed to claude as a header for that turn only, and never goes into your Claude config.
 
 The tabs underneath cover the rest:
 
@@ -83,7 +93,7 @@ The tabs underneath cover the rest:
 - **Paste JSON**: a `.mcp.json`, a Claude Desktop config, or a bare `{ "name": { ... } }` map.
 - **On this Mac**: pulls in what Claude Code and Claude Desktop already have.
 
-Servers and settings are stored in `~/.pane/state.json` (mode 600, since it can hold tokens).
+Servers and settings are stored in `~/.ostler/state.json` (mode 600, since it can hold tokens).
 
 ## What each turn runs
 
@@ -110,11 +120,14 @@ The prompt goes in on stdin as a stream-json message, and stdin stays open so mo
 
 | Variable | Default | Purpose |
 |---|---|---|
-| `PANE_PORT` | 4747 | Port to serve on |
+| `OSTLER_PORT` | 4747 | Port to serve on |
 | `CLAUDE_BIN` | `claude` | Path to the Claude Code binary |
-| `PANE_HOME` | `~/.pane` | Where state is kept |
+| `OSTLER_HOME` | `~/.ostler` | Where state is kept |
 
 ## Design notes
 
 Hanken Grotesk and Commit Mono (self-hosted), Iconoir icons, one deep-tide accent.
 The rail is fluted glass, the reading pane is clear glass. Light and dark are both designed.
+The full record, including the mark, is in [DESIGN.md](DESIGN.md).
+
+Made by [FintonLabs](https://fintonlabs.com). MIT licence.

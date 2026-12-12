@@ -41,7 +41,7 @@ export async function discover(mcpUrl) {
     const probe = await fetch(mcpUrl, {
       method: 'POST',
       headers: { 'content-type': 'application/json', accept: 'application/json, text/event-stream' },
-      body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'initialize', params: { protocolVersion: '2025-06-18', capabilities: {}, clientInfo: { name: 'pane', version: '1' } } }),
+      body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'initialize', params: { protocolVersion: '2025-06-18', capabilities: {}, clientInfo: { name: 'ostler', version: '1' } } }),
       signal: AbortSignal.timeout(TIMEOUT),
     });
     const challenge = probe.headers.get('www-authenticate') || '';
@@ -85,8 +85,8 @@ export async function discover(mcpUrl) {
 }
 
 /**
- * Register Pane as a client (or use the one given) and build the URL the browser should open.
- * Errors carry `ownApp: true` when the server has an OAuth sign-in but Pane cannot register
+ * Register Ostler as a client (or use the one given) and build the URL the browser should open.
+ * Errors carry `ownApp: true` when the server has an OAuth sign-in but Ostler cannot register
  * itself, so the UI can offer a hand-registered client ID instead.
  */
 export async function begin(mcpUrl, redirectUri, own = null) {
@@ -96,14 +96,14 @@ export async function begin(mcpUrl, redirectUri, own = null) {
   if (own?.clientId) {
     client = { client_id: String(own.clientId).trim(), client_secret: String(own.clientSecret || '').trim() };
   } else if (!found.registrationEndpoint) {
-    throw ownApp('This server has a sign-in, but Pane cannot register itself with it.');
+    throw ownApp('This server has a sign-in, but Ostler cannot register itself with it.');
   } else {
     try {
       const res = await fetch(found.registrationEndpoint, {
         method: 'POST',
         headers: { 'content-type': 'application/json', accept: 'application/json' },
         body: JSON.stringify({
-          client_name: 'Pane',
+          client_name: 'Ostler',
           redirect_uris: [redirectUri],
           grant_types: ['authorization_code', 'refresh_token'],
           response_types: ['code'],
@@ -115,7 +115,7 @@ export async function begin(mcpUrl, redirectUri, own = null) {
       client = await res.json();
       if (!client?.client_id) throw new Error('it returned no client id');
     } catch (e) {
-      throw ownApp(`The sign-in server would not let Pane register (${e.message}).`);
+      throw ownApp(`The sign-in server would not let Ostler register (${e.message}).`);
     }
   }
 

@@ -2,7 +2,7 @@
 import { spawn } from 'node:child_process';
 
 const PROTOCOL = '2025-06-18';
-const INIT = { protocolVersion: PROTOCOL, capabilities: {}, clientInfo: { name: 'pane', version: '0.1.0' } };
+const INIT = { protocolVersion: PROTOCOL, capabilities: {}, clientInfo: { name: 'ostler', version: '0.1.0' } };
 const MAX_PAGES = 10;
 
 const tail = (text) => (text.trim() ? ` Last output: ${text.trim().split('\n').slice(-3).join(' | ')}` : '');
@@ -12,7 +12,7 @@ export async function inspect(config, { cwd, timeoutMs = 45000 } = {}) {
   let session;
   if (config?.url) {
     if (config.type === 'sse') {
-      throw new Error('Pane cannot inspect servers on the older SSE transport. Run a turn with this server on and its tools will show here.');
+      throw new Error('Ostler cannot inspect servers on the older SSE transport. Run a turn with this server on and its tools will show here.');
     }
     session = httpSession(config, timeoutMs);
   } else if (config?.command) {

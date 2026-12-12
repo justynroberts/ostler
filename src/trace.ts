@@ -3,7 +3,7 @@
 // Turns one run's stream-json events into a trace: a span for the whole run,
 // one for start-up and MCP connect, one per model call and one per tool call,
 // with subagent work nested under the Task call that started it. The backend
-// stamps every event with `pane_ts` as it arrives, because claude's events
+// stamps every event with `ostler_ts` as it arrives, because claude's events
 // carry no times of their own.
 //
 // No imports beyond types: the tests run this file directly under Node.
@@ -108,11 +108,11 @@ export function createTraceBuilder(): TraceBuilder {
   };
 
   function add(ev: Record<string, any>) {
-    const at = typeof ev.pane_ts === 'number' ? ev.pane_ts : Date.now();
+    const at = typeof ev.ostler_ts === 'number' ? ev.ostler_ts : Date.now();
     last = Math.max(last, at);
 
     switch (ev.type) {
-      case 'pane_start': {
+      case 'ostler_start': {
         runStart = at;
         const servers: string[] = Array.isArray(ev.servers) ? ev.servers : [];
         span('run', {
@@ -123,7 +123,7 @@ export function createTraceBuilder(): TraceBuilder {
             'gen_ai.operation.name': 'invoke_agent',
             'gen_ai.agent.name': 'claude',
             'gen_ai.provider.name': 'anthropic',
-            'pane.mcp_servers': servers,
+            'ostler.mcp_servers': servers,
           },
         });
         break;
@@ -138,7 +138,7 @@ export function createTraceBuilder(): TraceBuilder {
           const s = spans.get(ev.tool_use_id);
           if (s && ev.is_backgrounded !== false) {
             background.add(ev.tool_use_id);
-            s.attrs['pane.background'] = true;
+            s.attrs['ostler.background'] = true;
           }
           break;
         }
@@ -166,8 +166,8 @@ export function createTraceBuilder(): TraceBuilder {
           if (m.status !== 'connected') failed.push(`${m.name} (${m.status})`);
         }
         if (failed.length) startup.error = `Not connected: ${failed.join(', ')}`;
-        if (ev.claude_code_version) startup.attrs['pane.claude_version'] = String(ev.claude_code_version);
-        if (ev.permissionMode) startup.attrs['pane.permission_mode'] = String(ev.permissionMode);
+        if (ev.claude_code_version) startup.attrs['ostler.claude_version'] = String(ev.claude_code_version);
+        if (ev.permissionMode) startup.attrs['ostler.permission_mode'] = String(ev.permissionMode);
         if (run) {
           if (ev.model) run.attrs['gen_ai.request.model'] = String(ev.model);
           if (ev.session_id) run.attrs['gen_ai.conversation.id'] = String(ev.session_id);
@@ -201,7 +201,7 @@ export function createTraceBuilder(): TraceBuilder {
           if (typeof usage.input_tokens === 'number') s.attrs['gen_ai.usage.input_tokens'] = usage.input_tokens;
           if (typeof usage.cache_read_input_tokens === 'number') s.attrs['gen_ai.usage.cache_read.input_tokens'] = usage.cache_read_input_tokens;
           if (typeof usage.cache_creation_input_tokens === 'number') s.attrs['gen_ai.usage.cache_creation.input_tokens'] = usage.cache_creation_input_tokens;
-          s.attrs['pane.time_to_first_token_ms'] = at - sentAt;
+          s.attrs['ostler.time_to_first_token_ms'] = at - sentAt;
           openModel.set(key, s);
         } else if (e.type === 'message_delta') {
           const s = openModel.get(key);
@@ -239,7 +239,7 @@ export function createTraceBuilder(): TraceBuilder {
                 'gen_ai.operation.name': 'chat',
                 'gen_ai.provider.name': 'anthropic',
                 'gen_ai.request.model': model,
-                'pane.timing': 'inferred from the events around it',
+                'ostler.timing': 'inferred from the events around it',
               },
             });
             const usage = ev.message?.usage || {};
@@ -264,7 +264,7 @@ export function createTraceBuilder(): TraceBuilder {
               'gen_ai.operation.name': agent ? 'invoke_agent' : 'execute_tool',
               'gen_ai.tool.name': name,
               'gen_ai.tool.call.id': String(block.id),
-              'pane.input_bytes': size(block.input),
+              'ostler.input_bytes': size(block.input),
             },
           });
           if (server) {
@@ -291,11 +291,11 @@ export function createTraceBuilder(): TraceBuilder {
           if (ev.parent_tool_use_id) agentReady.set(ev.parent_tool_use_id, at);
           // A background agent's call answers at once; its span runs on until the task notification.
           if (background.has(s.id)) {
-            s.attrs['pane.launched_in_ms'] = at - s.start;
+            s.attrs['ostler.launched_in_ms'] = at - s.start;
             continue;
           }
           close(s, at);
-          s.attrs['pane.result_bytes'] = size(block.content);
+          s.attrs['ostler.result_bytes'] = size(block.content);
           if (block.is_error) s.error = resultText(block.content).slice(0, 300) || 'The tool reported an error';
         }
         break;
@@ -312,24 +312,24 @@ export function createTraceBuilder(): TraceBuilder {
         const sum = (k: string, v: unknown) => {
           if (typeof v === 'number') run.attrs[k] = (typeof run.attrs[k] === 'number' ? (run.attrs[k] as number) : 0) + v;
         };
-        if (typeof ev.total_cost_usd === 'number') run.attrs['pane.cost_usd'] = ev.total_cost_usd;
-        if (typeof ev.duration_api_ms === 'number') run.attrs['pane.claude_api_duration_ms'] = ev.duration_api_ms;
-        sum('pane.turns', ev.num_turns);
-        sum('pane.claude_duration_ms', ev.duration_ms);
+        if (typeof ev.total_cost_usd === 'number') run.attrs['ostler.cost_usd'] = ev.total_cost_usd;
+        if (typeof ev.duration_api_ms === 'number') run.attrs['ostler.claude_api_duration_ms'] = ev.duration_api_ms;
+        sum('ostler.turns', ev.num_turns);
+        sum('ostler.claude_duration_ms', ev.duration_ms);
         sum('gen_ai.usage.input_tokens', ev.usage?.input_tokens);
         sum('gen_ai.usage.output_tokens', ev.usage?.output_tokens);
-        if (results > 1) run.attrs['pane.answers'] = results;
+        if (results > 1) run.attrs['ostler.answers'] = results;
         if (ev.is_error) run.error = typeof ev.result === 'string' && ev.result ? ev.result.slice(0, 300) : String(ev.subtype || 'error');
         break;
       }
 
-      case 'pane_error': {
+      case 'ostler_error': {
         const run = spans.get('run');
         if (run) run.error = String(ev.message || 'error');
         break;
       }
 
-      case 'pane_exit': {
+      case 'ostler_exit': {
         runEnd = at;
         const run = spans.get('run');
         if (run && ev.code != null) run.attrs['process.exit.code'] = ev.code;
@@ -443,18 +443,18 @@ export function toOtlp(trace: Trace, meta: { version?: string; sessionId?: strin
       {
         resource: {
           attributes: attributes({
-            'service.name': 'pane',
+            'service.name': 'ostler',
             ...(meta.version ? { 'service.version': meta.version } : {}),
           }),
         },
         scopeSpans: [
           {
-            scope: { name: 'pane', ...(meta.version ? { version: meta.version } : {}) },
+            scope: { name: 'ostler', ...(meta.version ? { version: meta.version } : {}) },
             spans: trace.spans.map((s) => {
               const parent = s.parentId ? byId.get(s.parentId) : undefined;
               const attrs: Record<string, AttrValue> = { ...s.attrs };
               if (meta.sessionId && !attrs['gen_ai.conversation.id']) attrs['gen_ai.conversation.id'] = meta.sessionId;
-              if (s.open) attrs['pane.unfinished'] = true;
+              if (s.open) attrs['ostler.unfinished'] = true;
               if (s.error) attrs['error.type'] = s.kind === 'startup' ? 'mcp_connect' : 'tool_error';
               return {
                 traceId: trace.id,

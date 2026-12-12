@@ -1,4 +1,4 @@
-/** How a remote server expects an API key, for the few hosts where Pane knows. Everything else gets Bearer. */
+/** How a remote server expects an API key, for the few hosts where Ostler knows. Everything else gets Bearer. */
 export type KeyFormat = 'bearer' | 'token' | 'raw';
 
 export interface KeyHint {
@@ -30,7 +30,7 @@ export function keyHint(url: string): KeyHint {
   return HINTS.find((h) => h.host.test(host))?.hint || { format: 'bearer' };
 }
 
-/** The header name and value Pane will send for a key in a given format. */
+/** The header name and value Ostler will send for a key in a given format. */
 export function keyHeader(format: KeyFormat, key: string, rawHeader: string): { header: string; value: string } {
   const k = key.trim();
   if (format === 'token') return { header: 'Authorization', value: /^token\s/i.test(k) ? k : `Token token=${k}` };

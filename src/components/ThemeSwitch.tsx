@@ -15,7 +15,7 @@ function apply(theme: Theme) {
 export function ThemeSwitch() {
   const [theme, setTheme] = useState<Theme>(() => {
     try {
-      return (localStorage.getItem('pane.theme') as Theme) || 'light';
+      return (localStorage.getItem('ostler.theme') as Theme) || 'light';
     } catch {
       return 'light';
     }
@@ -24,7 +24,7 @@ export function ThemeSwitch() {
   useEffect(() => {
     apply(theme);
     try {
-      localStorage.setItem('pane.theme', theme);
+      localStorage.setItem('ostler.theme', theme);
     } catch {
       /* private mode: the choice lasts for this visit only */
     }

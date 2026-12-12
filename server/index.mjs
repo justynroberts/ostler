@@ -1,6 +1,6 @@
 #!/usr/bin/env node
-// Pane's local backend. No dependencies: serves the built UI, keeps the server
-// registry in ~/.pane/state.json, and runs one `claude -p` process per turn.
+// Ostler's local backend. No dependencies: serves the built UI, keeps the server
+// registry in ~/.ostler/state.json, and runs one `claude -p` process per turn.
 import http from 'node:http';
 import fs from 'node:fs';
 import fsp from 'node:fs/promises';
@@ -16,10 +16,21 @@ import { buildArgs, buildMcpConfig, extractServers, isValidName, mapRegistry, ru
 
 const ROOT = path.dirname(path.dirname(fileURLToPath(import.meta.url)));
 const DIST = path.join(ROOT, 'dist');
-const PORT = Number(process.env.PANE_PORT || 4747);
+const PORT = Number(process.env.OSTLER_PORT || 4747);
 const HOST = '127.0.0.1';
 const CLAUDE_BIN = process.env.CLAUDE_BIN || 'claude';
-const DATA_DIR = process.env.PANE_HOME || path.join(os.homedir(), '.pane');
+const DATA_DIR = process.env.OSTLER_HOME || path.join(os.homedir(), '.ostler');
+// Ostler was called Pane until 0.3.0 and kept its state in ~/.pane. Carry it across once, and
+// leave the old folder alone so going back to an old build still works.
+const LEGACY_DIR = path.join(os.homedir(), '.pane');
+if (!process.env.OSTLER_HOME && !fs.existsSync(DATA_DIR) && fs.existsSync(path.join(LEGACY_DIR, 'state.json'))) {
+  try {
+    fs.cpSync(LEGACY_DIR, DATA_DIR, { recursive: true });
+    fs.chmodSync(path.join(DATA_DIR, 'state.json'), 0o600);
+  } catch {
+    /* start empty rather than fail to start */
+  }
+}
 const STATE_FILE = path.join(DATA_DIR, 'state.json');
 
 const DEFAULT_STATE = {
@@ -209,7 +220,7 @@ async function chat(req, res) {
   let config;
   try {
     config = buildMcpConfig(servers);
-    tmpDir = await fsp.mkdtemp(path.join(os.tmpdir(), 'pane-'));
+    tmpDir = await fsp.mkdtemp(path.join(os.tmpdir(), 'ostler-'));
   } catch (err) {
     return send(res, 400, { error: err.message });
   }
@@ -232,9 +243,9 @@ async function chat(req, res) {
   });
   // Every event leaves here stamped with when it arrived. claude's own events
   // carry no times, and the waterfall is built from these.
-  const emit = (obj) => res.write(JSON.stringify({ ...obj, pane_ts: Date.now() }) + '\n');
+  const emit = (obj) => res.write(JSON.stringify({ ...obj, ostler_ts: Date.now() }) + '\n');
   const runId = randomUUID();
-  emit({ type: 'pane_start', runId, servers: servers.map((s) => s.name), args: args.filter((a) => a !== configPath) });
+  emit({ type: 'ostler_start', runId, servers: servers.map((s) => s.name), args: args.filter((a) => a !== configPath) });
 
   const env = { ...process.env };
   delete env.CLAUDECODE;
@@ -273,10 +284,10 @@ async function chat(req, res) {
   child.on('error', (err) => {
     finished = true;
     emit({
-      type: 'pane_error',
+      type: 'ostler_error',
       message:
         err.code === 'ENOENT'
-          ? `Could not find "${CLAUDE_BIN}" on your PATH. Install Claude Code, or start Pane with CLAUDE_BIN=/full/path/to/claude.`
+          ? `Could not find "${CLAUDE_BIN}" on your PATH. Install Claude Code, or start Ostler with CLAUDE_BIN=/full/path/to/claude.`
           : err.message,
     });
     res.end();
@@ -303,7 +314,7 @@ async function chat(req, res) {
         res.write(line + '\n');
         continue;
       }
-      event.pane_ts = Date.now();
+      event.ostler_ts = Date.now();
       res.write(JSON.stringify(event) + '\n');
       watch(event);
     }
@@ -319,7 +330,7 @@ async function chat(req, res) {
     if (finished) return;
     finished = true;
     if (buffer.trim()) res.write(buffer.trim() + '\n');
-    emit({ type: 'pane_exit', code, signal, stderr: stderr.trim() });
+    emit({ type: 'ostler_exit', code, signal, stderr: stderr.trim() });
     res.end();
     cleanup();
   });
@@ -359,14 +370,14 @@ async function serveStatic(req, res, pathname) {
     res.end(data);
   } catch {
     res.writeHead(404, { 'content-type': 'text/plain' });
-    res.end('Pane has not been built yet. Run: npm start');
+    res.end('Ostler has not been built yet. Run: npm start');
   }
 }
 
 const server = http.createServer(async (req, res) => {
   const url = new URL(req.url, `http://${req.headers.host || 'localhost'}`);
   try {
-    if (!isLocalRequest(req)) return send(res, 403, { error: 'Pane only answers requests from this machine.' });
+    if (!isLocalRequest(req)) return send(res, 403, { error: 'Ostler only answers requests from this machine.' });
 
     if (url.pathname === '/api/state' && req.method === 'GET') {
       const state = await readState();
@@ -431,7 +442,7 @@ const server = http.createServer(async (req, res) => {
       const waiting = pendingSignIns.get(url.searchParams.get('state') || '');
       const code = url.searchParams.get('code');
       if (!waiting || !code) {
-        return page(res, 400, 'Sign-in did not complete', url.searchParams.get('error_description') || url.searchParams.get('error') || 'This sign-in link is not one Pane started, or it has expired. Go back to Pane and choose Sign in again.');
+        return page(res, 400, 'Sign-in did not complete', url.searchParams.get('error_description') || url.searchParams.get('error') || 'This sign-in link is not one Ostler started, or it has expired. Go back to Ostler and choose Sign in again.');
       }
       pendingSignIns.delete(url.searchParams.get('state'));
       try {
@@ -441,8 +452,8 @@ const server = http.createServer(async (req, res) => {
           target = s.servers.find((x) => x.id === waiting.id);
           if (target) target.auth = auth;
         });
-        if (!target) return page(res, 404, 'Server removed', 'That server is no longer in Pane, so the sign-in was discarded.');
-        return page(res, 200, `Signed in to ${target.name}`, 'You can close this tab and go back to Pane.');
+        if (!target) return page(res, 404, 'Server removed', 'That server is no longer in Ostler, so the sign-in was discarded.');
+        return page(res, 200, `Signed in to ${target.name}`, 'You can close this tab and go back to Ostler.');
       } catch (err) {
         return page(res, 502, 'Sign-in did not complete', err.message);
       }
@@ -528,7 +539,7 @@ const server = http.createServer(async (req, res) => {
 
 server.listen(PORT, HOST, () => {
   const address = `http://${HOST === '127.0.0.1' ? 'localhost' : HOST}:${PORT}`;
-  console.log(`Pane is running at ${address}`);
+  console.log(`Ostler is running at ${address}`);
   console.log(`Servers and settings live in ${STATE_FILE}`);
   if (process.argv.includes('--open')) {
     const opener = process.platform === 'darwin' ? 'open' : process.platform === 'win32' ? 'start' : 'xdg-open';

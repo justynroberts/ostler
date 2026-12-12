@@ -1,5 +1,5 @@
 {
-  "name": "pane",
+  "name": "ostler",
   "version": "0.2.1",
   "private": true,
   "type": "module",
@@ -42,8 +42,8 @@
   "author": "Justyn Roberts",
   "license": "MIT",
   "build": {
-    "appId": "com.fintonlabs.pane",
-    "productName": "Pane",
+    "appId": "com.fintonlabs.ostler",
+    "productName": "Ostler",
     "files": [
       "dist/**/*",
       "server/*.mjs",

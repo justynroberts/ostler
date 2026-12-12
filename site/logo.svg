@@ -1,0 +1,13 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="100 100 824 824">
+  <!-- MIT License - Copyright (c) fintonlabs.com -->
+  <rect x="100" y="100" width="824" height="824" rx="185" fill="#0d666b"/>
+  <path d="M389.5 331.3 A225 225 0 1 0 634.5 331.3" fill="none" stroke="#f4f8f8" stroke-width="128" stroke-linecap="round"/>
+  <g fill="#0d666b">
+    <circle cx="308.1" cy="615.1" r="21"/>
+    <circle cx="406.4" cy="718.7" r="21"/>
+    <circle cx="729.3" cy="461.8" r="21"/>
+    <circle cx="715.9" cy="615.1" r="21"/>
+    <circle cx="617.6" cy="718.7" r="21"/>
+  </g>
+  <circle cx="294.7" cy="461.8" r="23" fill="#4fb8b0"/>
+</svg>
