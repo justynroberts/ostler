@@ -36,4 +36,9 @@ translucency at all.
 Motion is state change only, 120-140ms ease-out; `prefers-reduced-motion` is honoured in
 `styles.css`. Nothing loops on a persistent control.
 
+**Splash (0.6.0):** the mark builds itself once at start-up: the tile, the shoe drawn as one
+stroke, the nail holes in turn around the shoe, then the one slot lights teal and the name fades in
+(about 1.1s, one shot, never looping). Reduced motion shows the finished mark. In the app it covers
+the backend's start-up; in a browser it plays once per tab.
+
 **Site:** `site/` is the GitHub Pages landing page, same dark tokens and type.

@@ -36,6 +36,10 @@ function resultText(content: unknown): string {
 export function App() {
   const [state, setState] = useState<AppState | null>(null);
   const [loadError, setLoadError] = useState('');
+  // index.html shows the splash until the first state (or the error) is in.
+  useEffect(() => {
+    if (state || loadError) (window as { ostlerReady?: () => void }).ostlerReady?.();
+  }, [state, loadError]);
   const [notice, setNotice] = useState('');
   const [sessions, setSessions] = useState<Session[]>(loadSessions);
   const [activeId, setActiveId] = useState('');
@@ -592,10 +596,16 @@ export function App() {
             onSaveOtlp={saveOtlp}
             servers={servers}
             home={state.home}
-            onImport={(next, settings) => {
-              commitServers(next);
+            onImport={async (next, settings, keys) => {
+              const saved = commitServers(next);
               if (settings) saveSettings(settings);
               setStatus({});
+              if (!keys) return;
+              // The servers must be stored before their keys can be put on them.
+              await saved;
+              const r = await api.importVault(keys.vault, keys.passphrase);
+              saveSeq.current++;
+              setState((s) => (s ? { ...s, servers: r.servers, otlp: r.otlp } : s));
             }}
           />
         </>

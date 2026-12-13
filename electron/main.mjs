@@ -9,6 +9,7 @@ import fs from 'node:fs';
 import net from 'node:net';
 import os from 'node:os';
 import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 
 const SMOKE = process.env.OSTLER_SMOKE === '1';
 const PREFERRED_PORT = Number(process.env.OSTLER_PORT || 4747);
@@ -106,6 +107,10 @@ function openOutside(url) {
   if (/^https?:\/\//.test(url)) shell.openExternal(url);
 }
 
+const SPLASH = path.join(path.dirname(fileURLToPath(import.meta.url)), 'splash.html');
+
+// With no origin yet, the window shows the splash while the backend starts; show() points it at
+// the app once it is up.
 function createWindow() {
   win = new BrowserWindow({
     width: 1240,
@@ -114,7 +119,7 @@ function createWindow() {
     minHeight: 480,
     show: !SMOKE,
     title: 'Ostler',
-    backgroundColor: '#f4f7f8',
+    backgroundColor: '#0f1214',
     webPreferences: { contextIsolation: true, nodeIntegration: false, sandbox: true },
   });
 
@@ -134,8 +139,15 @@ function createWindow() {
   win.on('closed', () => {
     win = null;
   });
-  win.loadURL(origin);
+  if (origin) win.loadURL(origin);
+  else if (!SMOKE) win.loadFile(SPLASH);
   return win;
+}
+
+/** Moves the window from the splash to the app, without replaying the splash there. */
+function showApp(window) {
+  if (window.isDestroyed()) return;
+  window.loadURL(SMOKE ? origin : `${origin}/?splashed`);
 }
 
 // Used by the release script: prove the packaged app can start its backend and
@@ -192,14 +204,19 @@ if (!SMOKE && !app.requestSingleInstanceLock()) {
 
   app.whenReady().then(async () => {
     try {
+      // The window and its splash come up first: finding the login shell's PATH and starting
+      // the backend can take a few seconds.
+      const window = createWindow();
+      // repairPath() blocks this process; let the splash load first so it can play meanwhile.
+      if (!SMOKE) await new Promise((r) => { window.webContents.once('did-finish-load', r); setTimeout(r, 1500); });
       repairPath();
       const port = (await portIsFree(PREFERRED_PORT)) ? PREFERRED_PORT : await anyFreePort();
       process.env.OSTLER_PORT = String(port);
       origin = `http://localhost:${port}`;
       await import('../server/index.mjs');
       await waitForServer(origin);
-      const window = createWindow();
       if (SMOKE) smoke(window);
+      showApp(window);
     } catch (err) {
       if (SMOKE) {
         console.error(`OSTLER_SMOKE_FAIL ${err.message}`);

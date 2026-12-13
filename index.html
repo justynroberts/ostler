@@ -22,8 +22,69 @@
         } catch (e) {}
       })();
     </script>
+    <script>
+      // The splash plays its mark once per tab (and not at all after the app window's own
+      // splash, which loads this page with ?splashed). The app calls ostlerReady() once it has
+      // its state; the splash then waits for the mark to finish and fades out.
+      (function () {
+        var start = Date.now();
+        var quick = /[?&]splashed\b/.test(location.search);
+        try {
+          quick = quick || sessionStorage.getItem('ostler.splashed') === '1';
+          sessionStorage.setItem('ostler.splashed', '1');
+        } catch (e) {}
+        if (/[?&]splashed\b/.test(location.search)) history.replaceState(null, '', location.pathname + location.hash);
+        if (quick) document.documentElement.classList.add('splashed');
+        if (window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches) quick = true;
+        var done = false;
+        window.ostlerReady = function () {
+          if (done) return;
+          done = true;
+          setTimeout(function () {
+            var el = document.getElementById('splash');
+            if (!el) return;
+            el.classList.add('out');
+            setTimeout(function () {
+              el.remove();
+            }, 220);
+          }, quick ? 0 : Math.max(0, 1250 - (Date.now() - start)));
+        };
+        setTimeout(window.ostlerReady, 15000);
+      })();
+    </script>
   </head>
   <body>
+    <!-- splash:start (the same block is in electron/splash.html; server/splash.test.mjs keeps them equal) -->
+    <style>
+      #splash { position: fixed; inset: 0; z-index: 1000; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 14px; background: oklch(15.8% 0.006 230); transition: opacity 180ms ease-out; }
+      #splash.out { opacity: 0; pointer-events: none; }
+      #splash svg { width: 88px; height: 88px; }
+      #splash .s-name { font: 600 15px/1 'Helvetica Neue', sans-serif; letter-spacing: 0.01em; color: oklch(73% 0.01 225); }
+      #splash .s-tile { animation: s-fade 160ms ease-out both; }
+      #splash .s-shoe { animation: s-draw 520ms cubic-bezier(0.3, 0, 0.2, 1) 120ms both; }
+      #splash .s-nail { animation: s-fade 120ms ease-out both; animation-delay: calc(620ms + var(--i) * 50ms); }
+      #splash .s-lit { animation: s-fade 120ms ease-out 620ms both, s-light 180ms ease-out 960ms both; }
+      #splash .s-name { animation: s-fade 200ms ease-out 700ms both; }
+      @keyframes s-fade { from { opacity: 0; } }
+      @keyframes s-draw { from { stroke-dashoffset: 1; } }
+      @keyframes s-light { from { fill: #0d666b; } }
+      html.splashed #splash *, html.splashed #splash { animation: none !important; }
+      @media (prefers-reduced-motion: reduce) { #splash, #splash * { animation: none !important; transition: none !important; } }
+    </style>
+    <div id="splash" role="status" aria-label="Starting Ostler">
+      <svg viewBox="100 100 824 824" aria-hidden="true">
+        <rect class="s-tile" x="100" y="100" width="824" height="824" rx="185" fill="#0d666b" />
+        <path class="s-shoe" d="M389.5 331.3 A225 225 0 1 0 634.5 331.3" pathLength="1" stroke-dasharray="1" stroke-dashoffset="0" fill="none" stroke="#f4f8f8" stroke-width="128" stroke-linecap="round" />
+        <circle class="s-nail" style="--i: 1" cx="308.1" cy="615.1" r="21" fill="#0d666b" />
+        <circle class="s-nail" style="--i: 2" cx="406.4" cy="718.7" r="21" fill="#0d666b" />
+        <circle class="s-nail" style="--i: 3" cx="617.6" cy="718.7" r="21" fill="#0d666b" />
+        <circle class="s-nail" style="--i: 4" cx="715.9" cy="615.1" r="21" fill="#0d666b" />
+        <circle class="s-nail" style="--i: 5" cx="729.3" cy="461.8" r="21" fill="#0d666b" />
+        <circle class="s-lit" cx="294.7" cy="461.8" r="23" fill="#4fb8b0" />
+      </svg>
+      <span class="s-name">Ostler</span>
+    </div>
+    <!-- splash:end -->
     <div id="root"></div>
     <script type="module" src="/src/main.tsx"></script>
   </body>

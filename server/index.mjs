@@ -13,6 +13,7 @@ import { fileURLToPath } from 'node:url';
 import { inspect } from './mcp.mjs';
 import { begin, finish, refreshIfNeeded, keyAuth } from './oauth.mjs';
 import { maskConfig, restoreConfig } from './secrets.mjs';
+import { applySecrets, collectSecrets, countSecrets, open as openVault, seal } from './vault.mjs';
 import { DEFAULT_OTLP, cleanOtlp, publicOtlp, sendTraces } from './otlp.mjs';
 import { buildArgs, buildMcpConfig, extractServers, isValidName, mapRegistry, runTracker, userMessage } from './claude.mjs';
 
@@ -491,6 +492,33 @@ const server = http.createServer(async (req, res) => {
       } catch (err) {
         return send(res, 502, { error: err.message });
       }
+    }
+    if (url.pathname === '/api/vault/export' && req.method === 'POST') {
+      // The sealed keys for a setup export. The browser gets the blob, never what is in it.
+      const { passphrase } = await readBody(req);
+      const payload = collectSecrets(await readState());
+      try {
+        return send(res, 200, { vault: await seal(payload, passphrase), count: countSecrets(payload) });
+      } catch (err) {
+        return send(res, 400, { error: err.message });
+      }
+    }
+    if (url.pathname === '/api/vault/import' && req.method === 'POST') {
+      // With check set, only says whether the passphrase opens the blob, so a wrong one is
+      // caught before the servers in the file are saved.
+      const { vault, passphrase, check } = await readBody(req);
+      let payload;
+      try {
+        payload = await openVault(vault, passphrase);
+      } catch (err) {
+        return send(res, 400, { error: err.message });
+      }
+      if (check) return send(res, 200, { count: countSecrets(payload) });
+      let applied = 0;
+      const state = await updateState((s) => {
+        applied = applySecrets(s, payload);
+      });
+      return send(res, 200, { applied, servers: publicServers(state.servers), otlp: publicOtlp(state.otlp) });
     }
     if (url.pathname === '/api/discover' && req.method === 'GET') {
       const state = await readState();

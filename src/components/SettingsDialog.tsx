@@ -16,8 +16,8 @@ interface Props {
   onSaveOtlp: (otlp: OtlpSettings) => Promise<void>;
   servers: McpServer[];
   home: string;
-  /** Applies an imported setup. Settings are null when the file had none. */
-  onImport: (servers: McpServer[], settings: Settings | null) => void;
+  /** Applies an imported setup. Settings are null when the file had none; keys come with their passphrase. */
+  onImport: (servers: McpServer[], settings: Settings | null, keys: { vault: api.Vault; passphrase: string } | null) => Promise<void>;
 }
 
 export function SettingsDialog({ open, settings, onClose, onSave, otlp, onSaveOtlp, servers, home, onImport }: Props) {
@@ -27,6 +27,12 @@ export function SettingsDialog({ open, settings, onClose, onSave, otlp, onSaveOt
   const [draft, setDraft] = useState(settings);
   const [pending, setPending] = useState<{ file: string; bundle: Bundle } | null>(null);
   const [problem, setProblem] = useState('');
+  const [withKeys, setWithKeys] = useState(false);
+  const [phrase, setPhrase] = useState('');
+  const [phrase2, setPhrase2] = useState('');
+  const [exportNote, setExportNote] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [openPhrase, setOpenPhrase] = useState('');
   const picker = useRef<HTMLInputElement>(null);
   useEffect(() => {
     if (open) {
@@ -36,11 +42,43 @@ export function SettingsDialog({ open, settings, onClose, onSave, otlp, onSaveOt
     } else {
       setPending(null);
       setProblem('');
+      setPhrase('');
+      setPhrase2('');
+      setOpenPhrase('');
+      setExportNote('');
     }
   }, [open, settings, otlp]);
 
-  const exportSetup = () => {
-    const url = URL.createObjectURL(new Blob([makeBundle(servers, settings, home)], { type: 'application/json' }));
+  const phraseProblem = !withKeys
+    ? ''
+    : phrase.length < 8
+      ? 'Use a passphrase of at least 8 characters.'
+      : phrase !== phrase2
+        ? 'The two passphrases do not match.'
+        : '';
+
+  const exportSetup = async () => {
+    setProblem('');
+    setExportNote('');
+    let vault: api.Vault | null = null;
+    if (withKeys) {
+      if (phraseProblem) return setProblem(phraseProblem);
+      setBusy(true);
+      try {
+        const sealed = await api.exportVault(phrase);
+        vault = sealed.vault;
+        const { servers: n, signIns, collector } = sealed.count;
+        setExportNote(
+          `Locked keys for ${n} ${n === 1 ? 'server' : 'servers'}${signIns ? ` (${signIns} ${signIns === 1 ? 'sign-in' : 'sign-ins'})` : ''}${collector ? ' and the collector' : ''}. Keep the passphrase somewhere safe: without it they cannot be opened.`,
+        );
+      } catch (e) {
+        setProblem((e as Error).message);
+        return;
+      } finally {
+        setBusy(false);
+      }
+    }
+    const url = URL.createObjectURL(new Blob([makeBundle(servers, settings, home, vault)], { type: 'application/json' }));
     const link = document.createElement('a');
     link.href = url;
     link.download = `ostler-setup-${new Date().toISOString().slice(0, 10)}.json`;
@@ -61,10 +99,31 @@ export function SettingsDialog({ open, settings, onClose, onSave, otlp, onSaveOt
     }
   };
 
-  const apply = (mode: 'add' | 'replace') => {
+  const apply = async (mode: 'add' | 'replace') => {
     if (!pending) return;
-    onImport(applyBundle(servers, pending.bundle, mode), pending.bundle.settings);
-    onClose();
+    setProblem('');
+    const vault = pending.bundle.vault;
+    let keys: { vault: api.Vault; passphrase: string } | null = null;
+    if (vault && openPhrase) {
+      setBusy(true);
+      try {
+        // A wrong passphrase is caught here, before anything in the file is saved.
+        await api.checkVault(vault, openPhrase);
+        keys = { vault, passphrase: openPhrase };
+      } catch (e) {
+        setBusy(false);
+        setProblem((e as Error).message);
+        return;
+      }
+    }
+    try {
+      await onImport(applyBundle(servers, pending.bundle, mode), pending.bundle.settings, keys);
+      onClose();
+    } catch (e) {
+      setProblem((e as Error).message);
+    } finally {
+      setBusy(false);
+    }
   };
 
   return (
@@ -157,8 +216,8 @@ export function SettingsDialog({ open, settings, onClose, onSave, otlp, onSaveOt
                   spellCheck={false}
                 />
                 <p className="hint">
-                  One per line. Saved values show as (saved) and stay on this computer; leave them as they are to keep them. They are not in
-                  the setup export.
+                  One per line. Saved values show as (saved) and stay on this computer; leave them as they are to keep them. The setup
+                  export carries them only when keys are included.
                 </p>
               </div>
               <div className="flex items-center justify-between gap-4">
@@ -212,10 +271,31 @@ export function SettingsDialog({ open, settings, onClose, onSave, otlp, onSaveOt
           <div className="mt-5 border-t border-line pt-4">
             <h3 className="text-sm font-medium">Whole setup</h3>
             <p className="hint">Every server, its set and switch, and the run settings above, as one file.</p>
-            <div className="mt-2 flex flex-wrap gap-2">
-              <button type="button" className="btn" onClick={exportSetup}>
+            <div className="mt-3 flex items-center justify-between gap-4">
+              <label htmlFor="s-keys" className="min-w-0">
+                <span className="label mb-0">Include keys and sign-ins</span>
+                <span className="hint mt-0 block">Locked with a passphrase you choose. Ostler cannot recover it.</span>
+              </label>
+              <Switch.Root id="s-keys" className="switch" checked={withKeys} onCheckedChange={setWithKeys}>
+                <Switch.Thumb className="switch-thumb" />
+              </Switch.Root>
+            </div>
+            {withKeys && (
+              <div className="mt-3 grid grid-cols-2 gap-3">
+                <div>
+                  <label className="label" htmlFor="s-phrase">Passphrase</label>
+                  <input id="s-phrase" type="password" className="field" value={phrase} onChange={(e) => setPhrase(e.target.value)} autoComplete="new-password" />
+                </div>
+                <div>
+                  <label className="label" htmlFor="s-phrase2">Again</label>
+                  <input id="s-phrase2" type="password" className="field" value={phrase2} onChange={(e) => setPhrase2(e.target.value)} autoComplete="new-password" />
+                </div>
+              </div>
+            )}
+            <div className="mt-3 flex flex-wrap gap-2">
+              <button type="button" className="btn" onClick={exportSetup} disabled={busy || (withKeys && !!phraseProblem)}>
                 <Download width={16} height={16} strokeWidth={1.8} aria-hidden />
-                Export to a file
+                {withKeys ? 'Export with keys' : 'Export to a file'}
               </button>
               <button type="button" className="btn" onClick={() => picker.current?.click()}>
                 <Upload width={16} height={16} strokeWidth={1.8} aria-hidden />
@@ -234,10 +314,14 @@ export function SettingsDialog({ open, settings, onClose, onSave, otlp, onSaveOt
                 }}
               />
             </div>
-            <p className="hint">
-              Keys, tokens and sign-ins stay on this computer: secret env vars and headers are written as (saved) and asked for
-              again after an import elsewhere. Everything else comes across as it is.
-            </p>
+            {withKeys && phraseProblem && (phrase || phrase2) && <p className="hint">{phraseProblem}</p>}
+            {!withKeys && (
+              <p className="hint">
+                Without keys, secret env vars and headers are written as (saved) and sign-ins are left out; they are asked for again after
+                an import elsewhere. Everything else comes across as it is.
+              </p>
+            )}
+            {exportNote && <p role="status" className="hint">{exportNote}</p>}
             {problem && <p role="alert" className="mt-2 text-sm text-danger">{problem}</p>}
             {pending && (
               <div className="mt-3 rounded-control border border-line bg-sunken p-3" role="group" aria-label="Import this setup">
@@ -249,9 +333,23 @@ export function SettingsDialog({ open, settings, onClose, onSave, otlp, onSaveOt
                   Adding keeps your {servers.length} {servers.length === 1 ? 'server' : 'servers'} and updates any with the same name.
                   Replacing removes yours first.{pending.bundle.settings ? ' Either way the run settings come from the file.' : ''}
                 </p>
+                {pending.bundle.vault && (
+                  <div className="mt-3">
+                    <label className="label" htmlFor="s-open-phrase">Passphrase for the keys</label>
+                    <input
+                      id="s-open-phrase"
+                      type="password"
+                      className="field"
+                      value={openPhrase}
+                      onChange={(e) => setOpenPhrase(e.target.value)}
+                      autoComplete="off"
+                    />
+                    <p className="hint">Keys go only to servers with the same name and address. Leave it empty to import without them.</p>
+                  </div>
+                )}
                 <div className="mt-2 flex flex-wrap gap-2">
-                  <button type="button" className="btn btn-primary" onClick={() => apply('add')}>Add to mine</button>
-                  <button type="button" className="btn" onClick={() => apply('replace')}>Replace mine</button>
+                  <button type="button" className="btn btn-primary" disabled={busy} onClick={() => apply('add')}>{busy ? 'Importing' : 'Add to mine'}</button>
+                  <button type="button" className="btn" disabled={busy} onClick={() => apply('replace')}>Replace mine</button>
                   <button type="button" className="btn btn-quiet" onClick={() => setPending(null)}>Cancel</button>
                 </div>
               </div>

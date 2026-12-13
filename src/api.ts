@@ -67,6 +67,25 @@ export async function startSignIn(name: string, own?: { clientId: string; client
 export const saveKey = (name: string, header: string, value: string) =>
   post('/api/auth/key', { name, header, value }).then((r) => json<{ servers: McpServer[] }>(r));
 
+/** Keys and sign-ins sealed with a passphrase. The browser only ever holds the sealed blob. */
+export type Vault = Record<string, unknown>;
+export interface VaultCount {
+  servers: number;
+  signIns: number;
+  collector: boolean;
+}
+
+export const exportVault = (passphrase: string) =>
+  post('/api/vault/export', { passphrase }).then((r) => json<{ vault: Vault; count: VaultCount }>(r));
+
+/** Checks the passphrase without changing anything. */
+export const checkVault = (vault: Vault, passphrase: string) =>
+  post('/api/vault/import', { vault, passphrase, check: true }).then((r) => json<{ count: VaultCount }>(r));
+
+/** Opens the blob and puts its keys on the servers with the same names. */
+export const importVault = (vault: Vault, passphrase: string) =>
+  post('/api/vault/import', { vault, passphrase }).then((r) => json<{ applied: number; servers: McpServer[]; otlp: OtlpSettings }>(r));
+
 export const signOut = (name: string) => post('/api/oauth/signout', { name }).then((r) => json<{ servers: McpServer[] }>(r));
 
 export interface ChatRequest {

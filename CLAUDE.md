@@ -8,7 +8,9 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 npm start            # vite build, then serve on http://localhost:4747 and open the browser
 npm run dev          # backend with --watch on 4747, Vite with hot reload on 4748 (proxies /api)
 npm run build        # tsc --noEmit && vite build (the type check lives here; there is no lint)
-npm test             # node --test over server/*.test.mjs
+npm run serve        # backend only, serving the existing dist/
+npm test             # node --test over the test files named in package.json (a new
+                     # server/*.test.mjs is not run until it is added to that list)
 node --test server/oauth.test.mjs                      # one file
 node --test --test-name-pattern="refresh" server/      # one test by name
 npm run app          # build and run the Mac app (Electron) from source
@@ -28,8 +30,9 @@ Ostler is a local front end for `claude -p`. Three parts, one process at runtime
   `claude -p --strict-mcp-config --input-format stream-json --output-format stream-json`, and relays the NDJSON to the browser
   with its own `ostler_start` / `ostler_error` / `ostler_exit` events added. `claude.mjs` holds the pure
   helpers that build that invocation (the tested part); `mcp.mjs` is a minimal MCP client used only
-  by the "Tools" inspect view (stdio and streamable HTTP); `oauth.mjs` does discovery, dynamic
-  client registration and PKCE.
+  by the "Tools" inspect view (stdio and streamable HTTP; its test drives
+  `server/fixtures/stdio-server.mjs`); `oauth.mjs` does discovery, dynamic client registration
+  and PKCE.
 - `src/` is the React UI (Vite, Tailwind, Radix). `api.ts` is the only thing that talks to the
   backend; `App.tsx` owns all state.
 - `src/trace.ts` turns one run's events into a trace (spans for the run, start-up, each model and
@@ -62,8 +65,16 @@ Things that are deliberate and easy to break:
 - Every write to `state.json` goes through `updateState()` in `server/index.mjs`, which serialises
   changes and writes by rename. The UI sends servers and settings saves together; a bare
   read-then-write there interleaves and corrupts the file, which `readState()` then treats as empty.
-- `src/bundle.ts` is the whole-setup export and import (Run settings). It is browser-side on
-  purpose: the browser never holds sign-in tokens, so an export cannot leak them.
+- `src/bundle.ts` is the whole-setup export and import (Run settings). It is browser-side, and
+  the browser never holds a secret. Keys and sign-ins go in only when asked for, as a `secrets`
+  blob that `server/vault.mjs` seals with a passphrase (scrypt, AES-256-GCM) via
+  `/api/vault/export`; import checks the passphrase first (`check: true`), saves the servers, then
+  `/api/vault/import` opens the blob and applies it by server name, headers only to the same host
+  and sign-ins only to the same URL. The plaintext never leaves the backend.
+- The splash is one block in `index.html` and `electron/splash.html`, kept identical by
+  `server/splash.test.mjs`. The app window shows `splash.html` while the backend starts, then loads
+  the page with `?splashed` so it does not replay; the page plays it once per tab and removes it
+  when `App` calls `window.ostlerReady()`.
 - OAuth discovery in `oauth.mjs` reads every authorisation-server metadata location and merges
   them, because servers disagree with themselves (PagerDuty's RFC 8414 document omits the
   registration endpoint its OpenID one lists). `chooseScopes()` never requests a whole scope
@@ -81,7 +92,8 @@ Things that are deliberate and easy to break:
   over by id when the UI saves the list back, and drops them if the URL changed.
 - The backend can start programs, so it binds to 127.0.0.1 and `isLocalRequest()` rejects other
   hosts and origins. Keep both.
-- `server/index.mjs` starts listening when imported and reads `OSTLER_PORT` at import time. The
+- `server/index.mjs` starts listening when imported and reads `OSTLER_PORT` at import time
+  (other env: `OSTLER_HOME` for the state folder, `CLAUDE_BIN` for the claude binary). The
   Electron shell sets the port (4747, or a free one if that is taken) before importing it.
 - A Finder-launched app has no shell PATH. `repairPath()` in `electron/main.mjs` rebuilds it from
   the login shell so `claude`, `npx` and `uvx` resolve. Anything new the backend spawns relies on it.

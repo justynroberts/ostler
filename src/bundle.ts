@@ -1,5 +1,6 @@
 // A whole Ostler setup as one file: every server, its set and switch, and the run
-// settings. Sign-in tokens are never in it, because the browser never has them.
+// settings. Keys and sign-ins are only in it when asked for, and then only as a blob the
+// backend sealed with a passphrase (server/vault.mjs): the browser never holds them in the clear.
 import type { McpConfig, McpServer, PermissionMode, Settings } from './types';
 
 export interface BundleServer {
@@ -15,13 +16,15 @@ export interface Bundle {
   settings: Settings | null;
   /** Entries in the file that could not be used. */
   skipped: number;
+  /** Sealed keys and sign-ins, when the export included them. */
+  vault: Record<string, unknown> | null;
 }
 
 const NAME_RE = /^[A-Za-z0-9_-]{1,64}$/;
 const MODES: PermissionMode[] = ['default', 'acceptEdits', 'bypassPermissions'];
 
 /** The file to save. The home folder becomes ~ so the working folder survives a move to another Mac. */
-export function makeBundle(servers: McpServer[], settings: Settings, home: string): string {
+export function makeBundle(servers: McpServer[], settings: Settings, home: string, vault?: Record<string, unknown> | null): string {
   const cwd = home && (settings.cwd === home || settings.cwd.startsWith(`${home}/`)) ? `~${settings.cwd.slice(home.length)}` : settings.cwd;
   return JSON.stringify(
     {
@@ -29,6 +32,7 @@ export function makeBundle(servers: McpServer[], settings: Settings, home: strin
       exported: new Date().toISOString(),
       settings: { ...settings, cwd },
       servers: servers.map((s) => ({ name: s.name, enabled: s.enabled, ...(s.group ? { group: s.group } : {}), config: s.config })),
+      ...(vault ? { secrets: vault } : {}),
     },
     null,
     2,
@@ -53,6 +57,7 @@ export function readBundle(text: string): Bundle {
 
   let entries: BundleServer[];
   let settings: Settings | null = null;
+  const vault = json.secrets && typeof json.secrets === 'object' && json.secrets.v === 1 ? (json.secrets as Record<string, unknown>) : null;
   if (Array.isArray(json.servers)) {
     entries = json.servers.map((s: any) => ({
       name: s?.name,
@@ -81,7 +86,7 @@ export function readBundle(text: string): Bundle {
     seen.add(s.name);
     return true;
   });
-  return { servers, settings, skipped: entries.length - servers.length };
+  return { servers, settings, skipped: entries.length - servers.length, vault };
 }
 
 /**
@@ -112,5 +117,6 @@ export function describeBundle(bundle: Bundle): string {
   const sets = new Set(bundle.servers.map((s) => s.group).filter(Boolean)).size;
   const parts = [`${n} ${n === 1 ? 'server' : 'servers'}${sets ? ` in ${sets} ${sets === 1 ? 'set' : 'sets'}` : ''}`];
   if (bundle.settings) parts.push('run settings');
-  return parts.join(', and ');
+  if (bundle.vault) parts.push('keys locked with a passphrase');
+  return parts.length > 1 ? `${parts.slice(0, -1).join(', ')} and ${parts[parts.length - 1]}` : parts[0];
 }
