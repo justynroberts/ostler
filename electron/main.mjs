@@ -19,8 +19,18 @@ const PREFERRED_PORT = Number(process.env.OSTLER_PORT || 4747);
 function repairPath() {
   const home = os.homedir();
   const parts = [];
+  if (process.platform === 'win32') {
+    // Windows apps inherit the user's PATH already; add where Claude Code and npm put things.
+    parts.push(
+      ...(process.env.PATH || process.env.Path || '').split(path.delimiter),
+      path.join(home, '.local', 'bin'),
+      path.join(process.env.APPDATA || path.join(home, 'AppData', 'Roaming'), 'npm'),
+    );
+    process.env.PATH = [...new Set(parts.filter(Boolean))].join(path.delimiter);
+    return;
+  }
   try {
-    const shellBin = process.env.SHELL || '/bin/zsh';
+    const shellBin = process.env.SHELL || (process.platform === 'darwin' ? '/bin/zsh' : '/bin/bash');
     const out = execFileSync(shellBin, ['-ilc', 'printf "__OSTLER__%s__OSTLER__" "$PATH"'], {
       encoding: 'utf8',
       timeout: 5000,
@@ -37,6 +47,7 @@ function repairPath() {
     path.join(home, '.claude', 'local'),
     path.join(home, '.bun', 'bin'),
     path.join(home, '.cargo', 'bin'),
+    path.join(home, '.npm-global', 'bin'),
     '/opt/homebrew/bin',
     '/usr/local/bin',
     '/usr/bin',

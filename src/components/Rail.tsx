@@ -19,6 +19,7 @@ import {
 } from 'iconoir-react';
 import { describe, isRemote, type McpServer } from '../types';
 import { AboutButton } from './AboutButton';
+import { ALT } from '../platform';
 
 const STATUS_WORDS: Record<string, string> = {
   connected: 'Connected last turn',
@@ -85,7 +86,7 @@ export function Rail(props: Props) {
     const remote = isRemote(s.config);
     const wantsSignIn = remote && !s.signedIn && (st === 'needs-auth' || needsAuth[s.name]);
     const index = servers.indexOf(s);
-    const shortcut = index < 9 ? `Option ${index + 1} toggles it.` : '';
+    const shortcut = index < 9 ? `${ALT} ${index + 1} toggles it.` : '';
     const count = toolCounts[s.name];
 
     let glyph = remote ? <Internet {...icon} /> : <Computer {...icon} />;
@@ -195,10 +196,10 @@ export function Rail(props: Props) {
         <button className="icon-btn" onClick={() => setOnlyOn((v) => !v)} aria-pressed={onlyOn} aria-label="Show only servers that are on" title="Show only servers that are on" style={onlyOn ? { background: 'var(--color-accent-soft)', color: 'var(--color-accent)' } : undefined}>
           <Filter {...icon} />
         </button>
-        <button className="icon-btn disabled:opacity-40" onClick={onAllOff} disabled={!on} aria-label="Switch every server off" title="Switch every server off (Option 0)">
+        <button className="icon-btn disabled:opacity-40" onClick={onAllOff} disabled={!on} aria-label="Switch every server off" title={`Switch every server off (${ALT} 0)`}>
           <SwitchOff {...icon} />
         </button>
-        <button className="icon-btn" onClick={onHide} aria-label="Hide the server list" title="Hide the server list (Option B)">
+        <button className="icon-btn" onClick={onHide} aria-label="Hide the server list" title={`Hide the server list (${ALT} B)`}>
           <SidebarCollapse {...icon} />
         </button>
       </div>
@@ -248,7 +249,7 @@ export function Rail(props: Props) {
                     className="flex min-w-0 flex-1 items-center gap-1.5 rounded-chip py-1 pl-1.5 text-left"
                     onClick={() => setCollapsed((c) => ({ ...c, [sec.group]: !c[sec.group] }))}
                     aria-expanded={!folded}
-                    title={gi < 9 ? `Shift Option ${gi + 1} switches the whole set` : undefined}
+                    title={gi < 9 ? `Shift ${ALT} ${gi + 1} switches the whole set` : undefined}
                   >
                     {folded ? <NavArrowRight {...icon} /> : <NavArrowDown {...icon} />}
                     <span className="truncate text-sm font-semibold">{sec.group}</span>

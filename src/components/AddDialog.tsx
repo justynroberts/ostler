@@ -10,7 +10,7 @@ const TABS: { id: Tab; label: string }[] = [
   { id: 'find', label: 'Find' },
   { id: 'own', label: 'Your own' },
   { id: 'paste', label: 'Paste JSON' },
-  { id: 'mac', label: 'On this Mac' },
+  { id: 'mac', label: 'On this computer' },
 ];
 
 interface Form {
@@ -289,7 +289,7 @@ export function AddDialog({ open, editing, existing, groups, onClose, onAdd, onU
                   <div>
                     <label className="label" htmlFor="f-env">Environment variables</label>
                     <textarea id="f-env" className="field font-mono" rows={3} value={form.envText} onChange={(e) => set('envText', e.target.value)} placeholder={'API_TOKEN=abc123\nREGION=eu'} spellCheck={false} />
-                    <p className="hint">One per line, as KEY=value.</p>
+                    <p className="hint">One per line, as KEY=value. Keys and tokens show as (saved) once stored; leave that to keep them.</p>
                   </div>
                 </>
               ) : (

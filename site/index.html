@@ -5,7 +5,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Ostler: choose exactly which MCP servers Claude gets</title>
-<meta name="description" content="A Mac app for Claude Code. Switch MCP servers in and out per run, see what each one gives the model, connect any server, and trace every run as a waterfall.">
+<meta name="description" content="A desktop app for Claude Code, for Mac, Windows and Linux. Switch MCP servers in and out per run, see what each one gives the model, connect any server, and trace every run as a waterfall.">
 <link rel="icon" href="logo.svg" type="image/svg+xml">
 <meta property="og:title" content="Ostler">
 <meta property="og:description" content="Choose exactly which MCP servers Claude gets, and see what every run did with them.">
@@ -22,7 +22,7 @@
   --sunken: oklch(100% 0 0 / 0.05);
   --line: oklch(100% 0 0 / 0.09);
   --text: oklch(94% 0.004 220);
-  --muted: oklch(68% 0.01 225);
+  --muted: oklch(73% 0.01 225);
   --accent: oklch(79% 0.115 183);
   --accent-hover: oklch(84% 0.11 183);
   --accent-text: oklch(16% 0.03 200);
@@ -122,15 +122,16 @@ dialog p { margin: 8px 0 0; }
 <main class="wrap">
   <div class="intro">
     <h1>Choose exactly which MCP servers Claude gets.</h1>
-    <p class="lede">Ostler is a Mac app for Claude Code. Switch servers on for the job in hand, see what each one gives the model, and watch every run as a waterfall of model and tool calls.</p>
+    <p class="lede">Ostler is a desktop app for Claude Code. Switch servers on for the job in hand, see what each one gives the model, and watch every run as a waterfall of model and tool calls.</p>
     <div class="actions">
-      <a class="btn btn-primary" id="dl" href="https://github.com/justynroberts/ostler/releases/download/v0.4.0/Ostler-0.4.0.dmg">
+      <a class="btn btn-primary" id="dl" data-asset="-arm64.dmg" href="https://github.com/justynroberts/ostler/releases/download/v0.4.0/Ostler-0.4.0-arm64.dmg">
         <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M12 4v12m0 0-5-5m5 5 5-5M5 20h14" stroke-linecap="round" stroke-linejoin="round"/></svg>
-        Download Ostler <span id="dl-version" class="dl-ver">0.4.0</span>
+        <span id="dl-label">Download for Mac</span> <span id="dl-version" class="dl-ver">0.4.0</span>
       </a>
       <a class="btn" href="#install">How to install</a>
     </div>
-    <p class="meta">macOS 12 or later · Apple silicon and Intel · signed and notarised · <span id="dl-size">236 MB</span></p>
+    <p class="meta" id="dl-meta"><span id="dl-what">Apple silicon, macOS 12 or later, signed and notarised</span> · <span id="dl-size">120 MB</span></p>
+    <p class="meta">Also for <a data-asset="-x64.dmg" href="https://github.com/justynroberts/ostler/releases/download/v0.4.0/Ostler-0.4.0-x64.dmg">Intel Macs</a>, <a data-asset="-setup-x64.exe" href="https://github.com/justynroberts/ostler/releases/download/v0.4.0/Ostler-0.4.0-setup-x64.exe">Windows</a> and <a data-asset="-x86_64.AppImage" href="https://github.com/justynroberts/ostler/releases/download/v0.4.0/Ostler-0.4.0-x86_64.AppImage">Linux</a>.</p>
     <p class="meta"><a id="dl-notes" class="dl-tag" href="https://github.com/justynroberts/ostler/releases/tag/v0.4.0">Release notes</a> · <a href="https://github.com/justynroberts/ostler">Source on GitHub</a></p>
   </div>
 
@@ -175,8 +176,8 @@ dialog p { margin: 8px 0 0; }
   <section id="install">
     <h2>Install</h2>
     <ol class="steps">
-      <li><strong>Download and drag to Applications.</strong> Open the disk image from the button above and drag Ostler onto the Applications folder. It is signed and notarised, so it opens without warnings.</li>
-      <li><strong>Have Claude Code on this Mac.</strong> Ostler runs Claude Code for you, so it needs the <code>claude</code> command installed and signed in. If you have not set it up yet, follow <a href="https://docs.claude.com/en/docs/claude-code/setup">Anthropic's setup guide</a>, run <code>claude</code> once in Terminal and sign in.</li>
+      <li><strong>Download and install.</strong> On a Mac, open the disk image and drag Ostler onto the Applications folder; it is signed and notarised, so it opens without warnings. On Windows, run the setup file; it is not code-signed yet, so SmartScreen asks once (More info, then Run anyway). On Linux, make the AppImage executable and run it.</li>
+      <li><strong>Have Claude Code on this computer.</strong> Ostler runs Claude Code for you, so it needs the <code>claude</code> command installed and signed in. If you have not set it up yet, follow <a href="https://docs.claude.com/en/docs/claude-code/setup">Anthropic's setup guide</a>, run <code>claude</code> once in a terminal and sign in.</li>
       <li><strong>Add your servers.</strong> Open Ostler and choose Add. Paste a server's URL or the command that starts it and press Enter, or pick one from the list. If a server wants a sign-in or a key, Ostler asks.</li>
       <li><strong>Switch on what you need and ask.</strong> Turn on the servers for the job, type your question, and read the answer with its waterfall underneath.</li>
     </ol>
@@ -188,14 +189,18 @@ dialog p { margin: 8px 0 0; }
 cd ostler
 npm install
 npm start        # browser version on http://localhost:4747
-npm run app      # the Mac app</pre>
+npm run app      # the desktop app</pre>
     </details>
   </section>
 
   <section id="downloads">
     <h2>Downloads</h2>
     <ul class="downloads">
-      <li><a class="dl-dmg" href="https://github.com/justynroberts/ostler/releases/download/v0.4.0/Ostler-0.4.0.dmg">Ostler-<span class="dl-ver">0.4.0</span>.dmg</a><span>The app, for Apple silicon and Intel</span></li>
+      <li><a data-asset="-arm64.dmg" href="https://github.com/justynroberts/ostler/releases/download/v0.4.0/Ostler-0.4.0-arm64.dmg">Ostler-<span class="dl-ver">0.4.0</span>-arm64.dmg</a><span>Mac with Apple silicon (M1 and later). Signed and notarised.</span></li>
+      <li><a data-asset="-x64.dmg" href="https://github.com/justynroberts/ostler/releases/download/v0.4.0/Ostler-0.4.0-x64.dmg">Ostler-<span class="dl-ver">0.4.0</span>-x64.dmg</a><span>Mac with an Intel processor. Signed and notarised.</span></li>
+      <li><a data-asset="-setup-x64.exe" href="https://github.com/justynroberts/ostler/releases/download/v0.4.0/Ostler-0.4.0-setup-x64.exe">Ostler-<span class="dl-ver">0.4.0</span>-setup-x64.exe</a><span>Windows 10 and 11. Not code-signed yet: SmartScreen asks once, choose More info, then Run anyway.</span></li>
+      <li><a data-asset="-x86_64.AppImage" href="https://github.com/justynroberts/ostler/releases/download/v0.4.0/Ostler-0.4.0-x86_64.AppImage">Ostler-<span class="dl-ver">0.4.0</span>-x86_64.AppImage</a><span>Linux on Intel and AMD. Make it executable, then run it.</span></li>
+      <li><a data-asset="-arm64.AppImage" href="https://github.com/justynroberts/ostler/releases/download/v0.4.0/Ostler-0.4.0-arm64.AppImage">Ostler-<span class="dl-ver">0.4.0</span>-arm64.AppImage</a><span>Linux on ARM.</span></li>
       <li><a class="dl-tag" href="https://github.com/justynroberts/ostler/releases/tag/v0.4.0">Release notes for <span class="dl-ver">0.4.0</span></a><span>What changed in this version</span></li>
       <li><a href="https://github.com/justynroberts/ostler/releases/latest">Latest release</a><span>Always the newest version</span></li>
       <li><a href="https://github.com/justynroberts/ostler/releases">All releases</a><span>Every version, including those released as Pane</span></li>
@@ -217,7 +222,7 @@ npm run app      # the Mac app</pre>
       <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18" stroke-linecap="round"/></svg>
     </button>
   </header>
-  <p>A Mac app for choosing which MCP servers Claude Code gets, and tracing what it does with them.</p>
+  <p>A desktop app for choosing which MCP servers Claude Code gets, and tracing what it does with them.</p>
   <p>Made by <a href="https://fintonlabs.com" target="_blank" rel="noopener">FintonLabs</a></p>
 </dialog>
 
@@ -225,18 +230,32 @@ npm run app      # the Mac app</pre>
 (function () {
   // The download links are baked with the version current at release time, so they work with no
   // JavaScript. This upgrades them to the newest release if there is one, and fails silently.
+  // The big button offers the visitor's own system. Browsers do not say which kind of Mac, so a Mac
+  // gets Apple silicon with the Intel link right below.
+  var ua = navigator.userAgent, hero = document.getElementById('dl');
+  var pick = /Windows/.test(ua) ? ['-setup-x64.exe', 'Download for Windows', 'Windows 10 and 11, not code-signed yet']
+    : /Linux|X11/.test(ua) && !/Android/.test(ua) ? ['-x86_64.AppImage', 'Download for Linux', 'AppImage for x86-64']
+    : null;
+  if (pick) {
+    hero.setAttribute('data-asset', pick[0]);
+    hero.href = hero.href.replace(/-arm64\.dmg$/, pick[0]);
+    document.getElementById('dl-label').textContent = pick[1];
+    document.getElementById('dl-what').textContent = pick[2];
+    document.getElementById('dl-size').textContent = '';
+  }
+
   fetch('https://api.github.com/repos/justynroberts/ostler/releases/latest', { headers: { Accept: 'application/vnd.github+json' } })
     .then(function (r) { return r.ok ? r.json() : null; })
     .then(function (rel) {
       if (!rel || !rel.assets) return;
-      var dmg = rel.assets.filter(function (a) { return /^Ostler-.*\.dmg$/.test(a.name); })[0];
-      if (!dmg) return;
       var version = String(rel.tag_name || '').replace(/^v/, '');
+      var find = function (suffix) { return rel.assets.filter(function (a) { return a.name.slice(-suffix.length) === suffix; })[0]; };
       var set = function (sel, fn) { [].forEach.call(document.querySelectorAll(sel), fn); };
-      set('#dl, .dl-dmg', function (a) { a.href = dmg.browser_download_url; });
+      set('a[data-asset]', function (a) { var f = find(a.getAttribute('data-asset')); if (f) a.href = f.browser_download_url; });
       set('#dl-notes, .dl-tag', function (a) { a.href = rel.html_url; });
       set('.dl-ver', function (el) { el.textContent = version; });
-      document.getElementById('dl-size').textContent = Math.round(dmg.size / 1048576) + ' MB';
+      var main = find(document.getElementById('dl').getAttribute('data-asset'));
+      if (main) document.getElementById('dl-size').textContent = Math.round(main.size / 1048576) + ' MB';
     })
     .catch(function () {});
 

@@ -1,5 +1,5 @@
 // A minimal MCP client that does one thing: connect, ask what the server offers, leave.
-import { spawn } from 'node:child_process';
+import { spawn, killTree } from './spawn.mjs';
 
 const PROTOCOL = '2025-06-18';
 const INIT = { protocolVersion: PROTOCOL, capabilities: {}, clientInfo: { name: 'ostler', version: '0.1.0' } };
@@ -121,7 +121,7 @@ function stdioSession(config, cwd, timeoutMs) {
     close() {
       clearTimeout(timer);
       dead = dead || new Error('Closed');
-      child.kill();
+      killTree(child);
     },
   };
 }

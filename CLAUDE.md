@@ -12,7 +12,9 @@ npm test             # node --test over server/*.test.mjs
 node --test server/oauth.test.mjs                      # one file
 node --test --test-name-pattern="refresh" server/      # one test by name
 npm run app          # build and run the Mac app (Electron) from source
-npm run app:build    # signed universal Ostler.app in release/mac-universal, not notarised
+npm run app:build    # signed Ostler.app per arch in release/mac-arm64 and release/mac, not notarised
+npm run dist:win     # unsigned Windows installer (cross-built here; no Wine, so the default exe icon)
+npm run dist:linux   # x86_64 and arm64 AppImages
 scripts/release.sh <version> [--dry-run] [--notes file]
 ```
 
@@ -70,6 +72,11 @@ Things that are deliberate and easy to break:
   OAuth, else a hand-registered client ID (`begin()` errors carry `ownApp`), else an API key saved
   as `auth = {kind:'header', header, value}` via `/api/auth/key`. `withAuth()` applies either kind.
   Per-host key formats (PagerDuty's `Token token=`) live in `src/authHints.ts`.
+- Secret-looking env vars and headers in a server's own config (`server/secrets.mjs`) reach the
+  browser as `(saved)`; `restoreConfig()` swaps the stored value back on save, and only restores a
+  header while the URL stays on the same host.
+- Everything the backend starts (`claude`, stdio MCP servers) goes through `server/spawn.mjs`, so
+  Windows `.cmd` shims run via cmd.exe with cross-spawn's escaping and Stop kills the whole tree.
 - Tokens never reach the browser. `publicServers()` strips `auth`; `cleanServers()` carries tokens
   over by id when the UI saves the list back, and drops them if the URL changed.
 - The backend can start programs, so it binds to 127.0.0.1 and `isLocalRequest()` rejects other
@@ -93,7 +100,11 @@ Things that are deliberate and easy to break:
 the `notarytool` keychain profile are on this machine, not in CI), refuses on a dirty tree, an
 existing tag or failing tests, launches a copy of the packaged app in an empty environment
 (`OSTLER_SMOKE=1`) to prove it starts away from the checkout, notarises and staples the app and then
-the disk image, verifies both with Gatekeeper, and only then tags and publishes. Do not run it
+the disk image, verifies both with Gatekeeper, and only then tags and publishes. It does this for an
+arm64 and an x64 app (the x64 smoke test runs under Rosetta), then builds the unsigned Windows
+installer and Linux AppImages and attaches all five files. `src/components/UpdateBar.tsx` and the
+site pick a download by the file-name suffixes (`-arm64.dmg`, `-x64.dmg`, `-setup-x64.exe`,
+`-x86_64.AppImage`), so keep those names. Do not run it
 without `--dry-run` unless a release was asked for.
 
 `site/` is the GitHub Pages landing page (https://justynroberts.github.io/ostler/), deployed by

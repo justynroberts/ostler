@@ -3,16 +3,18 @@
   "version": "0.4.0",
   "private": true,
   "type": "module",
-  "description": "A glass front end for claude -p with MCP servers you switch in and out per turn",
+  "description": "A desktop front end for claude -p with MCP servers you switch in and out per turn",
   "scripts": {
     "start": "vite build && node server/index.mjs --open",
     "serve": "node server/index.mjs",
     "dev": "concurrently -k -n api,web \"node --watch server/index.mjs\" \"vite\"",
     "build": "tsc --noEmit && vite build",
-    "test": "node --test server/claude.test.mjs server/mcp.test.mjs server/oauth.test.mjs server/otlp.test.mjs server/trace.test.mjs",
+    "test": "node --test server/claude.test.mjs server/mcp.test.mjs server/oauth.test.mjs server/otlp.test.mjs server/secrets.test.mjs server/spawn.test.mjs server/trace.test.mjs",
     "app": "vite build && electron .",
-    "app:build": "npm run build && electron-builder --mac dir --universal --publish never",
-    "release": "scripts/release.sh"
+    "app:build": "npm run build && electron-builder --mac dir --arm64 --x64 --publish never",
+    "release": "scripts/release.sh",
+    "dist:win": "npm run build && electron-builder --win nsis --x64 --publish never",
+    "dist:linux": "npm run build && electron-builder --linux AppImage --x64 --arm64 --publish never"
   },
   "dependencies": {
     "@fontsource-variable/hanken-grotesk": "^5.1.0",
@@ -65,6 +67,22 @@
       "entitlementsInherit": "build/entitlements.mac.plist",
       "notarize": false,
       "minimumSystemVersion": "12.0"
+    },
+    "win": {
+      "icon": "build/icon.png",
+      "signAndEditExecutable": false
+    },
+    "nsis": {
+      "oneClick": true,
+      "perMachine": false,
+      "artifactName": "Ostler-${version}-setup-x64.${ext}"
+    },
+    "linux": {
+      "icon": "build/icon.png",
+      "category": "Development",
+      "artifactName": "Ostler-${version}-${arch}.${ext}",
+      "executableName": "ostler",
+      "synopsis": "Choose which MCP servers Claude Code gets"
     }
   }
 }

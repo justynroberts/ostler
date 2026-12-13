@@ -2,8 +2,8 @@
 
 # Ostler
 
-Choose exactly which MCP servers Claude gets. Ostler is a Mac app (and a local web app) for
-Claude Code: every MCP server is a switch, every message runs a fresh `claude -p` with exactly the
+Choose exactly which MCP servers Claude gets. Ostler is a desktop app for Mac, Windows and
+Linux (and a local web app) for Claude Code: every MCP server is a switch, every message runs a fresh `claude -p` with exactly the
 servers you have switched on and nothing from your global config (`--strict-mcp-config`), and every
 answer ends with a waterfall of the model and tool calls it made.
 
@@ -14,12 +14,19 @@ answer ends with a waterfall of the model and tool calls it made.
 Ostler was called Pane until 0.3.0. It picks up a Pane setup (`~/.pane`) and its saved sessions
 on first start.
 
-## Get the Mac app
+## Get the app
 
-Download the disk image from the [latest release](https://github.com/justynroberts/ostler/releases/latest),
-open it and drag Ostler to Applications. It is signed and notarised, runs on Apple silicon and Intel
-(macOS 12 or later), and needs Claude Code installed and signed in (`claude` works in your terminal).
-Node is not needed.
+From the [latest release](https://github.com/justynroberts/ostler/releases/latest):
+
+- **Mac:** `Ostler-<version>-arm64.dmg` for Apple silicon, `-x64.dmg` for Intel. Open it and drag
+  Ostler to Applications. Signed and notarised, macOS 12 or later.
+- **Windows:** `Ostler-<version>-setup-x64.exe`. Not code-signed yet, so SmartScreen asks once
+  (More info, then Run anyway).
+- **Linux:** `Ostler-<version>-x86_64.AppImage` or `-arm64.AppImage`. `chmod +x` it and run it.
+
+Every version needs Claude Code installed and signed in (`claude` works in a terminal). Node is
+not needed. The app checks GitHub for a newer release once a day and offers it in a bar at the
+top; it never downloads or installs anything by itself.
 
 The app and the command-line version below share the same servers and settings.
 
@@ -52,11 +59,13 @@ Safari use File > Add to Dock.
 - The model picker beside the message box sets the model for the next turn: your Claude Code default, or fable, opus, sonnet or haiku. A full model ID can be set under Run settings.
 - While a run is working you can keep typing. "Add to run" sends the text into that run, and claude reads it when the step it is on finishes, usually at the next tool call. If the run was already writing its answer, your text becomes the next turn straight after.
 - Run settings has "Whole setup": export every server, set, switch and run setting to one file, and import one on another Mac or to swap between setups. Importing can add to what you have or replace it. A `.mcp.json` imports too, as servers only.
-- Option+N starts a new session. Esc stops a run.
+- Option+N (Alt+N on Windows and Linux) starts a new session. Esc stops a run.
+- **Compare** (the two-column button in the header) runs one prompt with two setups at once, each with its own model and servers, and shows the answers side by side with time, cost, turns and tool calls. The faster and cheaper side is marked.
+- **Export** (the download button in the header) saves the open session as Markdown: your messages, the answers, each tool call with its input and result folded away, errors and run stats.
 
 ## Waterfall and traces
 
-Every run ends with a "Waterfall" row. Open it to see the run as a trace: start-up and MCP connect,
+Every run has a "Waterfall" row. It appears as soon as the run starts and grows while it works (marked "live"); open it to see the run as a trace: start-up and MCP connect,
 each model call (from the request going out, so the wait for the first token is included), each
 tool call coloured by kind, and subagents with their own model and tool calls nested underneath.
 Ticks on the time axis mark each answer finishing. Click a row for its details: tokens, time to first
@@ -80,6 +89,11 @@ Export the trace as OTLP/JSON, using the GenAI semantic conventions (`chat`, `ex
 The collector's header values are kept in `~/.ostler/state.json` and never sent to the browser. The
 settings show them as `(saved)`, and they are left out of the setup export.
 
+The same goes for the server list: env vars and headers whose names look like secrets (`*_KEY`,
+`*TOKEN*`, `*SECRET*`, `Authorization` and so on) stay in the state file and reach the browser as
+`(saved)`. Leave that as it is to keep the stored value, or type a new one to replace it. A header
+only follows a server while its URL stays on the same host.
+
 ## Adding servers
 
 The quick way: choose "Add server", paste a URL or the command that starts the server, press Enter. Ostler names it for you.
@@ -91,7 +105,7 @@ The tabs underneath cover the rest:
 - **Find**: a starter shelf of popular servers, plus live search of the official MCP Registry.
 - **Your own**: the full form, with env vars, headers and a set name.
 - **Paste JSON**: a `.mcp.json`, a Claude Desktop config, or a bare `{ "name": { ... } }` map.
-- **On this Mac**: pulls in what Claude Code and Claude Desktop already have.
+- **On this computer**: pulls in what Claude Code and Claude Desktop already have.
 
 Servers and settings are stored in `~/.ostler/state.json` (mode 600, since it can hold tokens).
 
