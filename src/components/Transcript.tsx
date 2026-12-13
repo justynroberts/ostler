@@ -17,29 +17,34 @@ function pretty(value: unknown): string {
   return JSON.stringify(value, null, 2) ?? '';
 }
 
-function ToolRow({ item, running }: { item: Extract<Item, { kind: 'tool' }>; running: boolean }) {
+function ToolRow({ item, running, joined }: { item: Extract<Item, { kind: 'tool' }>; running: boolean; joined: boolean }) {
   const parts = item.name.startsWith('mcp__') ? item.name.split('__') : null;
   const server = parts ? parts[1] : 'built-in';
   const tool = parts ? parts.slice(2).join('__') : item.name;
   const waiting = item.result === undefined;
   const state = waiting ? (running ? 'Running' : 'No result') : item.isError ? 'Failed' : 'Done';
 
+  const tone = item.isError ? 'text-danger' : waiting && running ? 'text-accent' : 'text-faint';
+
   return (
-    <details className="rounded-control border border-line bg-sunken">
-      <summary className="flex min-h-[36px] cursor-pointer list-none items-center gap-2 px-3 text-sm">
-        <Tools width={16} height={16} strokeWidth={1.8} className="shrink-0 text-muted" aria-hidden />
-        <span className="font-medium">{server}</span>
-        <span className="min-w-0 flex-1 truncate font-mono text-xs text-muted">{tool}</span>
-        <span className={`text-xs ${item.isError ? 'text-danger' : 'text-muted'} ${waiting && running ? 'working' : ''}`}>{state}</span>
+    <details className={`group/tool ${joined ? '!mt-0' : ''}`}>
+      <summary className="-ml-px flex min-h-[30px] cursor-pointer list-none items-center gap-2 rounded-r-control border-l border-line pl-3 pr-2 text-sm hover:bg-hover group-open/tool:border-accent group-open/tool:bg-hover">
+        <Tools width={14} height={14} strokeWidth={1.8} className={`shrink-0 ${tone}`} aria-hidden />
+        <span className="min-w-0 flex-1 truncate font-mono text-[0.75rem]">
+          <span className="text-muted">{server}</span>
+          <span className="px-1 text-faint">/</span>
+          <span className="text-text">{tool}</span>
+        </span>
+        <span className={`font-mono text-[0.6875rem] ${tone} ${waiting && running ? 'working' : ''}`}>{state.toLowerCase()}</span>
       </summary>
-      <div className="space-y-2 border-t border-line px-3 py-2.5">
+      <div className="mb-2 ml-3 mt-1 space-y-3 rounded-control border border-line bg-rail px-3 py-2.5">
         <div>
-          <p className="mb-1 text-xs font-medium text-muted">Input</p>
+          <p className="mb-1 font-mono text-[0.6875rem] text-faint">input</p>
           <pre className="max-h-56 overflow-auto whitespace-pre-wrap break-words font-mono text-xs">{pretty(item.input)}</pre>
         </div>
         {!waiting && (
           <div>
-            <p className="mb-1 text-xs font-medium text-muted">Result</p>
+            <p className="mb-1 font-mono text-[0.6875rem] text-faint">result</p>
             <pre className={`max-h-72 overflow-auto whitespace-pre-wrap break-words font-mono text-xs ${item.isError ? 'text-danger' : ''}`}>
               {pretty(item.result)}
             </pre>
@@ -73,20 +78,20 @@ export function Transcript({ items, draft, running, collector, onSendTrace }: Tr
   return (
     <div
       ref={boxRef}
-      className="min-h-0 flex-1 overflow-y-auto px-5 py-5 md:px-8"
+      className="min-h-0 flex-1 overflow-y-auto px-5 py-6 md:px-10"
       onScroll={(e) => {
         const el = e.currentTarget;
         stick.current = el.scrollHeight - el.scrollTop - el.clientHeight < 80;
       }}
     >
-      <div className="max-w-[76ch] space-y-4">
+      <div className="mx-auto max-w-[80ch] space-y-4">
         {items.map((item, i) => {
           switch (item.kind) {
             case 'user':
               return (
-                <div key={i} className="pt-2">
-                  <p className="text-xs text-muted">{item.added ? 'You, added while it was working' : `You, with ${list(item.servers)}`}</p>
-                  <p className="mt-0.5 whitespace-pre-wrap font-medium">{item.text}</p>
+                <div key={i} className={`rounded-panel border border-line bg-surface px-4 py-3 ${i ? 'mt-8' : ''}`}>
+                  <p className="font-mono text-[0.6875rem] text-faint">{item.added ? 'you, added while it was working' : `you, with ${list(item.servers)}`}</p>
+                  <p className="mt-1 whitespace-pre-wrap">{item.text}</p>
                 </div>
               );
             case 'assistant':
@@ -96,7 +101,7 @@ export function Transcript({ items, draft, running, collector, onSendTrace }: Tr
                 </div>
               );
             case 'tool':
-              return <ToolRow key={i} item={item} running={running} />;
+              return <ToolRow key={i} item={item} running={running} joined={items[i - 1]?.kind === 'tool'} />;
             case 'trace':
               return <TraceRow key={i} trace={item.trace} collector={collector} onSend={onSendTrace} />;
             case 'error':
@@ -114,8 +119,8 @@ export function Transcript({ items, draft, running, collector, onSendTrace }: Tr
                 item.costUsd != null ? `$${item.costUsd.toFixed(4)}` : '',
               ].filter(Boolean);
               return (
-                <p key={i} className="border-b border-line pb-4 text-xs tabular-nums text-muted">
-                  {bits.join(', ')}
+                <p key={i} className="font-mono text-[0.6875rem] tabular-nums text-faint">
+                  {bits.join('  ·  ')}
                 </p>
               );
             }

@@ -18,7 +18,6 @@ import {
   WarningTriangle,
 } from 'iconoir-react';
 import { describe, isRemote, type McpServer } from '../types';
-import { ThemeSwitch } from './ThemeSwitch';
 import { AboutButton } from './AboutButton';
 
 const STATUS_WORDS: Record<string, string> = {
@@ -186,13 +185,14 @@ export function Rail(props: Props) {
   };
 
   return (
-    <aside className="glass fluted flex h-full min-h-0 w-full flex-col rounded-panel" aria-label="MCP servers">
-      <div className="flex items-center gap-1 px-3 pb-2 pt-3">
-        <h1 className="pl-1 text-lg font-semibold tracking-tight">Ostler</h1>
-        <p className="min-w-0 flex-1 truncate pl-1 text-xs tabular-nums text-muted" aria-live="polite">
-          {servers.length ? `${on} of ${servers.length} on` : ''}
+    <aside className="flex h-full min-h-0 w-full flex-col border-r border-line bg-rail" aria-label="MCP servers">
+      <div className="flex h-12 shrink-0 items-center gap-1 border-b border-line pl-4 pr-2">
+        <img src="/favicon.svg" alt="" width={18} height={18} className="mr-1.5" />
+        <h1 className="text-[0.9375rem] font-semibold tracking-tight">Ostler</h1>
+        <p className="min-w-0 flex-1 truncate pl-2 font-mono text-[0.6875rem] tabular-nums text-faint" aria-live="polite">
+          {servers.length ? `${on}/${servers.length} on` : ''}
         </p>
-        <button className="icon-btn" onClick={() => setOnlyOn((v) => !v)} aria-pressed={onlyOn} aria-label="Show only servers that are on" title="Show only servers that are on" style={onlyOn ? { background: 'var(--color-accent)', color: 'var(--color-accent-text)' } : undefined}>
+        <button className="icon-btn" onClick={() => setOnlyOn((v) => !v)} aria-pressed={onlyOn} aria-label="Show only servers that are on" title="Show only servers that are on" style={onlyOn ? { background: 'var(--color-accent-soft)', color: 'var(--color-accent)' } : undefined}>
           <Filter {...icon} />
         </button>
         <button className="icon-btn disabled:opacity-40" onClick={onAllOff} disabled={!on} aria-label="Switch every server off" title="Switch every server off (Option 0)">
@@ -203,7 +203,7 @@ export function Rail(props: Props) {
         </button>
       </div>
 
-      <div className="flex gap-2 px-3 pb-2">
+      <div className="flex gap-2 px-3 pb-2 pt-3">
         {servers.length > 6 ? (
           <div className="relative min-w-0 flex-1">
             <Search {...icon} className="pointer-events-none absolute left-2.5 top-1/2 -translate-y-1/2 text-muted" />
@@ -274,14 +274,11 @@ export function Rail(props: Props) {
         })}
       </div>
 
-      <div className="flex items-center justify-between gap-2 border-t border-line px-3 py-2">
-        <ThemeSwitch />
-        <span className="flex min-w-0 items-center gap-1">
-          <span className="truncate text-xs text-muted" title={claudeVersion || undefined}>
-            {claudeVersion ? `claude ${claudeVersion.split(' ')[0]}` : 'claude not found'}
-          </span>
-          <AboutButton />
+      <div className="flex h-10 shrink-0 items-center justify-between gap-2 border-t border-line pl-4 pr-2">
+        <span className={`truncate font-mono text-[0.6875rem] ${claudeVersion ? 'text-faint' : 'text-danger'}`} title={claudeVersion || undefined}>
+          {claudeVersion ? `claude ${claudeVersion.split(' ')[0]}` : 'claude not found'}
         </span>
+        <AboutButton />
       </div>
     </aside>
   );

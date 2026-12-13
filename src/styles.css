@@ -2,49 +2,32 @@
 @tailwind components;
 @tailwind utilities;
 
-/* Tokens. Light is a bright window sill; dark is the same glass after dusk. */
+/* MIT License - Copyright (c) fintonlabs.com */
+
+/* Tokens. One theme: near-black instrument, the deep-tide teal as the only colour that means "on". */
 :root {
-  color-scheme: light;
-  --radius-panel: 16px;
-  --radius-control: 10px;
-  --radius-chip: 6px;
-
-  --color-bg: oklch(97.2% 0.006 210);
-  --color-wash-a: oklch(94.5% 0.022 192); /* sea-glass, barely there */
-  --color-wash-b: oklch(96.5% 0.018 90); /* sill-light */
-  --color-surface: oklch(99.4% 0.003 210 / 0.8);
-  --color-surface-strong: oklch(99.2% 0.003 210 / 0.95);
-  --color-sunken: oklch(40% 0.03 215 / 0.05);
-  --color-text: oklch(25% 0.02 225);
-  --color-muted: oklch(44% 0.02 225);
-  --color-line: oklch(30% 0.03 215 / 0.11);
-  --color-edge: oklch(100% 0 0 / 0.9);
-  --color-accent: oklch(47% 0.095 195); /* deep-tide */
-  --color-accent-text: oklch(98.5% 0.01 195);
-  --color-danger: oklch(50% 0.17 28);
-  --color-warn: oklch(48% 0.1 70);
-  --flute: oklch(60% 0.03 205 / 0.045);
-  --switch-off: oklch(40% 0.03 215 / 0.3);
-}
-
-.dark {
   color-scheme: dark;
-  --color-bg: oklch(19.5% 0.014 235);
-  --color-wash-a: oklch(25% 0.035 198);
-  --color-wash-b: oklch(22.5% 0.03 285);
-  --color-surface: oklch(28% 0.016 230 / 0.78);
-  --color-surface-strong: oklch(27% 0.02 230 / 0.92);
-  --color-sunken: oklch(10% 0.02 230 / 0.32);
-  --color-text: oklch(93.5% 0.01 215);
-  --color-muted: oklch(75% 0.018 215);
-  --color-line: oklch(95% 0.02 215 / 0.13);
-  --color-edge: oklch(100% 0 0 / 0.09);
-  --color-accent: oklch(81% 0.085 190);
-  --color-accent-text: oklch(20% 0.03 200);
-  --color-danger: oklch(76% 0.13 28);
-  --color-warn: oklch(82% 0.1 80);
-  --flute: oklch(100% 0 0 / 0.04);
-  --switch-off: oklch(95% 0.02 215 / 0.26);
+  --radius-panel: 8px;
+  --radius-control: 6px;
+  --radius-chip: 4px;
+
+  --color-bg: oklch(15.8% 0.006 230);
+  --color-rail: oklch(13.6% 0.006 230);
+  --color-surface: oklch(19.2% 0.007 230);
+  --color-surface-strong: oklch(20.5% 0.008 230);
+  --color-sunken: oklch(100% 0 0 / 0.045);
+  --color-hover: oklch(100% 0 0 / 0.06);
+  --color-text: oklch(94% 0.004 220);
+  --color-muted: oklch(66% 0.01 225);
+  --color-faint: oklch(48% 0.01 225);
+  --color-line: oklch(100% 0 0 / 0.085);
+  --color-line-strong: oklch(100% 0 0 / 0.14);
+  --color-accent: oklch(79% 0.115 183); /* deep-tide, lit */
+  --color-accent-fill: oklch(58% 0.1 188);
+  --color-accent-text: oklch(16% 0.03 200);
+  --color-accent-soft: oklch(79% 0.115 183 / 0.13);
+  --color-danger: oklch(72% 0.15 25);
+  --color-warn: oklch(80% 0.11 75);
 }
 
 html,
@@ -59,18 +42,10 @@ body {
   font-size: 0.9375rem;
   line-height: 1.5;
   color: var(--color-text);
-  background:
-    radial-gradient(110% 80% at 0% 0%, var(--color-wash-a), transparent 62%),
-    radial-gradient(90% 75% at 100% 100%, var(--color-wash-b), transparent 60%),
-    var(--color-bg);
-  background-attachment: fixed;
+  background: var(--color-bg);
   -webkit-font-smoothing: antialiased;
+  font-feature-settings: 'ss01', 'cv11';
   caret-color: var(--color-accent);
-}
-
-.dark body {
-  font-weight: 420;
-  line-height: 1.55;
 }
 
 ::selection {
@@ -89,43 +64,41 @@ body {
 }
 
 @layer components {
-  /* Clear glass: the reading surface. Hairline edge, no drop shadow. */
-  .glass {
+  /* A panel: solid surface, hairline edge. Used for raised boxes inside the main area. */
+  .surface {
     background-color: var(--color-surface);
-    -webkit-backdrop-filter: blur(24px) saturate(1.2);
-    backdrop-filter: blur(24px) saturate(1.2);
     border: 1px solid var(--color-line);
-    box-shadow: inset 0 1px 0 var(--color-edge);
-  }
-
-  /* Fluted glass: vertical ribs, used only on the switch rail. */
-  .fluted {
-    background-image: repeating-linear-gradient(90deg, transparent 0, var(--flute) 5px, transparent 10px);
   }
 
   .btn {
     @apply inline-flex min-h-[32px] items-center justify-center gap-1.5 rounded-control border border-line px-3 text-sm font-medium text-text;
-    background: var(--color-sunken);
-    transition: background-color 140ms cubic-bezier(0.23, 1, 0.32, 1), transform 120ms cubic-bezier(0.23, 1, 0.32, 1);
-  }
-  .btn:active {
-    transform: scale(0.97);
+    background: var(--color-surface);
+    transition: background-color 120ms ease-out, border-color 120ms ease-out;
   }
   .btn:disabled {
     @apply cursor-not-allowed opacity-50;
   }
   .btn-primary {
-    @apply border-transparent bg-accent text-accent-text;
+    @apply border-transparent text-accent-text;
+    background: var(--color-accent);
+    font-weight: 600;
   }
   .btn-quiet {
     @apply border-transparent bg-transparent text-muted;
   }
   .icon-btn {
     @apply inline-flex h-8 w-8 items-center justify-center rounded-control text-muted;
-    transition: background-color 140ms cubic-bezier(0.23, 1, 0.32, 1);
+    transition: background-color 120ms ease-out, color 120ms ease-out;
   }
   .field {
-    @apply w-full rounded-control border border-line bg-sunken px-3 py-2 text-sm text-text placeholder:text-muted;
+    @apply w-full rounded-control border border-line px-3 py-2 text-sm text-text placeholder:text-faint;
+    background: var(--color-rail);
+    transition: border-color 120ms ease-out;
+  }
+  .field:focus {
+    border-color: var(--color-accent);
+    outline: none;
+    box-shadow: 0 0 0 3px var(--color-accent-soft);
   }
   .label {
     @apply mb-1 block text-sm font-medium text-text;
@@ -139,14 +112,18 @@ body {
 
   @media (hover: hover) and (pointer: fine) {
     .btn:hover:not(:disabled) {
-      background: var(--color-line);
+      background: var(--color-surface-strong);
+      border-color: var(--color-line-strong);
     }
     .btn-primary:hover:not(:disabled) {
-      background: var(--color-accent);
-      filter: brightness(1.08);
+      background: oklch(84% 0.11 183);
+    }
+    .btn-quiet:hover:not(:disabled) {
+      background: var(--color-hover);
+      color: var(--color-text);
     }
     .icon-btn:hover {
-      background: var(--color-sunken);
+      background: var(--color-hover);
       color: var(--color-text);
     }
   }
@@ -227,53 +204,56 @@ body {
   color: var(--color-muted);
 }
 
-/* Switch */
+/* Switch: a squared key, not a pill. Off is an outline with a dim block at the left; on fills
+   with teal and the block moves right and lights. */
 .switch {
   position: relative;
-  width: 40px;
-  height: 24px;
+  width: 34px;
+  height: 18px;
   flex: none;
-  border-radius: 999px;
-  background: var(--switch-off);
-  border: 1px solid var(--color-line);
-  transition: background-color 160ms cubic-bezier(0.23, 1, 0.32, 1);
+  border-radius: 4px;
+  background: transparent;
+  border: 1px solid var(--color-line-strong);
+  transition: background-color 140ms ease-out, border-color 140ms ease-out;
+}
+.switch:hover {
+  border-color: oklch(100% 0 0 / 0.24);
 }
 .switch[data-state='checked'] {
-  background: var(--color-accent);
-  border-color: transparent;
+  background: var(--color-accent-soft);
+  border-color: var(--color-accent);
 }
 .switch-thumb {
   display: block;
-  width: 18px;
-  height: 18px;
-  margin-left: 2px;
-  border-radius: 999px;
-  background: oklch(99% 0.005 205);
-  transition: transform 160ms cubic-bezier(0.23, 1, 0.32, 1);
+  width: 10px;
+  height: 10px;
+  margin-left: 3px;
+  border-radius: 2px;
+  background: var(--color-faint);
+  transition: transform 140ms ease-out, background-color 140ms ease-out;
 }
 .switch[data-state='checked'] .switch-thumb {
   transform: translateX(16px);
+  background: var(--color-accent);
 }
-
 .switch-sm {
-  width: 32px;
-  height: 18px;
+  width: 28px;
+  height: 16px;
 }
 .switch-sm .switch-thumb {
-  width: 14px;
-  height: 14px;
-  margin-left: 1px;
+  width: 8px;
+  height: 8px;
 }
 .switch-sm[data-state='checked'] .switch-thumb {
-  transform: translateX(14px);
+  transform: translateX(13px);
 }
 
 /* Dialog */
 .dialog-overlay {
   position: fixed;
   inset: 0;
-  background: oklch(20% 0.02 230 / 0.32);
-  animation: fade 180ms cubic-bezier(0.23, 1, 0.32, 1);
+  background: oklch(5% 0.01 230 / 0.6);
+  animation: fade 140ms ease-out;
 }
 .dialog-panel {
   position: fixed;
@@ -283,23 +263,16 @@ body {
   max-height: calc(100dvh - 48px);
   overflow-y: auto;
   transform: translate(-50%, -50%);
-  background: var(--color-surface-strong);
-  -webkit-backdrop-filter: blur(30px) saturate(1.5);
-  backdrop-filter: blur(30px) saturate(1.5);
-  border: 1px solid var(--color-line);
+  background: var(--color-surface);
+  border: 1px solid var(--color-line-strong);
   border-radius: var(--radius-panel);
+  box-shadow: 0 2px 8px oklch(0% 0 0 / 0.35);
   padding: 20px;
-  animation: pop 220ms cubic-bezier(0.23, 1, 0.32, 1);
+  animation: fade 140ms ease-out;
 }
 @keyframes fade {
   from {
     opacity: 0;
-  }
-}
-@keyframes pop {
-  from {
-    opacity: 0;
-    transform: translate(-50%, -50%) scale(0.96);
   }
 }
 @keyframes breathe {
@@ -389,7 +362,7 @@ body {
   border-radius: 2px;
 }
 .wf-run {
-  background: var(--switch-off);
+  background: oklch(100% 0 0 / 0.16);
 }
 .wf-startup {
   background: color-mix(in oklch, var(--color-warn) 55%, transparent);
@@ -398,7 +371,7 @@ body {
   background: var(--color-accent);
 }
 .wf-tool {
-  background: color-mix(in oklch, var(--color-text) 62%, transparent);
+  background: oklch(86% 0.01 230 / 0.7);
 }
 .wf-agent {
   background: color-mix(in oklch, var(--color-accent) 30%, transparent);

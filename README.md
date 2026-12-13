@@ -126,8 +126,8 @@ The prompt goes in on stdin as a stream-json message, and stdin stays open so mo
 
 ## Design notes
 
-Hanken Grotesk and Commit Mono (self-hosted), Iconoir icons, one deep-tide accent.
-The rail is fluted glass, the reading pane is clear glass. Light and dark are both designed.
+Hanken Grotesk and Commit Mono (self-hosted), Iconoir icons. One near-black theme, solid
+surfaces, squared switches and a single deep-tide teal accent.
 The full record, including the mark, is in [DESIGN.md](DESIGN.md).
 
 Made by [FintonLabs](https://fintonlabs.com). MIT licence.

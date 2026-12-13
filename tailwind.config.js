@@ -1,7 +1,6 @@
 /** @type {import('tailwindcss').Config} */
 export default {
   content: ['./index.html', './src/**/*.{ts,tsx}'],
-  darkMode: 'class',
   theme: {
     extend: {
       colors: {
@@ -9,6 +8,11 @@ export default {
         surface: 'var(--color-surface)',
         strong: 'var(--color-surface-strong)',
         sunken: 'var(--color-sunken)',
+        rail: 'var(--color-rail)',
+        hover: 'var(--color-hover)',
+        faint: 'var(--color-faint)',
+        'line-strong': 'var(--color-line-strong)',
+        'accent-soft': 'var(--color-accent-soft)',
         text: 'var(--color-text)',
         muted: 'var(--color-muted)',
         line: 'var(--color-line)',

@@ -53,19 +53,39 @@ export const Composer = forwardRef<ComposerHandle, Props>(function Composer(
   };
 
   return (
-    <div className="border-t border-line px-5 pb-4 pt-3 md:px-8">
-      <div className="mb-2 flex items-center gap-3">
-      <p className="min-w-0 flex-1 text-xs text-muted" aria-live="polite">
+    <div className="px-5 pb-5 pt-2 md:px-10">
+      <div className="mx-auto max-w-[80ch] rounded-panel border border-line-strong bg-surface transition-colors focus-within:border-accent">
+        <label htmlFor="composer" className="sr-only">
+          Message
+        </label>
+        <textarea
+          id="composer"
+          ref={area}
+          className="block min-h-[52px] w-full resize-none bg-transparent px-4 pb-1 pt-3.5 text-base text-text placeholder:text-faint focus:outline-none"
+          rows={1}
+          value={text}
+          placeholder={running ? 'Add to this run. It is read when the current step finishes' : 'Ask something that needs the servers you switched on'}
+          onChange={(e) => setText(e.target.value)}
+          onKeyDown={(e) => {
+            if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) {
+              e.preventDefault();
+              submit();
+            }
+          }}
+          autoFocus
+        />
+        <div className="flex items-center gap-2 px-3 pb-2.5 pt-1">
+      <p className="min-w-0 flex-1 truncate text-xs text-faint" aria-live="polite">
         Next turn loads{' '}
         {enabled.length ? (
           enabled.map((name, i) => (
             <span key={name}>
-              <span className="font-medium text-text">{name}</span>
+              <span className="text-muted">{name}</span>
               {i < enabled.length - 2 ? ', ' : i === enabled.length - 2 ? ' and ' : ''}
             </span>
           ))
         ) : (
-          <span className="font-medium text-text">no MCP servers</span>
+          <span className="text-muted">no MCP servers</span>
         )}
         {builtins ? '.' : ', with built-in tools off.'}
       </p>
@@ -74,7 +94,7 @@ export const Composer = forwardRef<ComposerHandle, Props>(function Composer(
         </label>
         <select
           id="model"
-          className="shrink-0 rounded-control border border-line bg-sunken px-2 py-1 text-xs text-text disabled:cursor-not-allowed disabled:opacity-50"
+          className="h-7 shrink-0 rounded-control border border-line bg-rail px-2 font-mono text-[0.6875rem] text-muted hover:text-text disabled:cursor-not-allowed disabled:opacity-50"
           value={model}
           disabled={running || disabled}
           title={running ? 'The model is fixed while a run is working' : 'Model for the next turn'}
@@ -88,44 +108,24 @@ export const Composer = forwardRef<ComposerHandle, Props>(function Composer(
           ))}
           {model && !MODELS.includes(model) && <option value={model}>{model}</option>}
         </select>
-      </div>
-      <div className="flex items-end gap-2">
-        <label htmlFor="composer" className="sr-only">
-          Message
-        </label>
-        <textarea
-          id="composer"
-          ref={area}
-          className="field min-h-[44px] flex-1 resize-none text-base"
-          rows={1}
-          value={text}
-          placeholder={running ? 'Add to this run. It is read when the current step finishes' : 'Ask something that needs the servers you switched on'}
-          onChange={(e) => setText(e.target.value)}
-          onKeyDown={(e) => {
-            if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) {
-              e.preventDefault();
-              submit();
-            }
-          }}
-          autoFocus
-        />
         {running ? (
           <>
-            <button className="btn btn-primary min-h-[44px] px-4" onClick={submit} disabled={!text.trim() || disabled}>
+            <button className="btn btn-primary h-7 min-h-0 px-2.5 text-xs" onClick={submit} disabled={!text.trim() || disabled}>
               <Plus width={16} height={16} strokeWidth={1.8} aria-hidden />
               Add to run
             </button>
-            <button className="btn min-h-[44px] px-4" onClick={onStop} title="Esc">
+            <button className="btn h-7 min-h-0 px-2.5 text-xs" onClick={onStop} title="Esc">
               <Square width={16} height={16} strokeWidth={1.8} aria-hidden />
               Stop run
             </button>
           </>
         ) : (
-          <button className="btn btn-primary min-h-[44px] px-4" onClick={submit} disabled={!text.trim() || disabled}>
+          <button className="btn btn-primary h-7 min-h-0 px-2.5 text-xs" onClick={submit} disabled={!text.trim() || disabled}>
             <Send width={16} height={16} strokeWidth={1.8} aria-hidden />
             Send
           </button>
         )}
+        </div>
       </div>
     </div>
   );

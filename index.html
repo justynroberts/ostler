@@ -1,6 +1,6 @@
 <!doctype html>
 <!-- MIT License - Copyright (c) fintonlabs.com -->
-<html lang="en">
+<html lang="en" style="background:#0f1214">
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
@@ -19,11 +19,6 @@
             }
             localStorage.setItem('ostler.migrated', '1');
           }
-        } catch (e) {}
-        try {
-          var t = localStorage.getItem('ostler.theme') || 'light';
-          var dark = t === 'dark' || (t === 'auto' && matchMedia('(prefers-color-scheme: dark)').matches);
-          document.documentElement.classList.toggle('dark', dark);
         } catch (e) {}
       })();
     </script>

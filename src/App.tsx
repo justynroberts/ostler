@@ -383,7 +383,7 @@ export function App() {
   if (loadError) {
     return (
       <main className="grid h-full place-items-center p-6">
-        <div className="glass max-w-md rounded-panel p-6">
+        <div className="surface max-w-md rounded-panel p-6">
           <h1 className="text-lg font-semibold">Ostler cannot reach its local server</h1>
           <p className="mt-2 text-sm text-muted">{loadError}. Start it with npm start in the ostler folder, then reload this page.</p>
         </div>
@@ -394,8 +394,8 @@ export function App() {
   const enabledNames = servers.filter((s) => s.enabled).map((s) => s.name);
 
   return (
-    <div className="flex h-[100dvh] gap-3 p-3">
-      <div className={`${railOpen ? 'fixed inset-3 z-20 flex' : 'hidden'} ${railHidden ? '' : 'md:static md:flex md:w-[272px] md:shrink-0'}`}>
+    <div className="flex h-[100dvh]">
+      <div className={`${railOpen ? 'fixed inset-0 z-20 flex' : 'hidden'} ${railHidden ? '' : 'md:static md:flex md:w-[264px] md:shrink-0'}`}>
         <div className="relative h-full w-full">
           {state ? (
             <Rail
@@ -415,13 +415,13 @@ export function App() {
               onHide={hideRail}
             />
           ) : (
-            <div className="glass working h-full rounded-panel" aria-busy="true" aria-label="Loading servers" />
+            <div className="working h-full border-r border-line bg-rail" aria-busy="true" aria-label="Loading servers" />
           )}
         </div>
       </div>
 
-      <main className="glass flex min-w-0 flex-1 flex-col rounded-panel">
-        <header className="flex items-center gap-2 border-b border-line px-5 py-2.5 md:px-8">
+      <main className="flex min-w-0 flex-1 flex-col bg-bg">
+        <header className="flex h-12 shrink-0 items-center gap-2 border-b border-line px-4 md:px-6">
           <button className={`btn ${railHidden ? '' : 'md:hidden'}`} onClick={showRail} title="Show the server list (Option B)">
             <SidebarExpand width={16} height={16} strokeWidth={1.8} aria-hidden />
             Servers
@@ -468,8 +468,8 @@ export function App() {
             onSendTrace={sendTrace}
           />
         ) : (
-          <div className="min-h-0 flex-1 overflow-y-auto px-5 py-10 md:px-8">
-            <div className="max-w-[52ch]">
+          <div className="min-h-0 flex-1 overflow-y-auto px-5 py-12 md:px-10">
+            <div className="mx-auto max-w-[80ch]">
               <h2 className="text-lg font-semibold tracking-tight">Pick your servers, then ask</h2>
               <p className="mt-2 text-muted">
                 Every message runs <code className="font-mono text-sm">claude -p</code> with exactly the servers switched on in the

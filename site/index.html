@@ -16,15 +16,16 @@
 @font-face { font-family: 'Commit Mono'; src: url(fonts/commit-mono-latin-400.woff2) format('woff2'); font-weight: 400; font-display: swap; }
 
 :root {
-  --bg: oklch(97.2% 0.006 210);
-  --surface: oklch(99.4% 0.003 210);
-  --sunken: oklch(94.5% 0.008 210);
-  --line: oklch(89% 0.01 210);
-  --text: oklch(25% 0.02 225);
-  --muted: oklch(48% 0.02 220);
-  --accent: oklch(47% 0.095 195);
-  --accent-hover: oklch(42% 0.095 195);
-  --accent-text: oklch(98.5% 0.01 195);
+  color-scheme: dark;
+  --bg: oklch(15.8% 0.006 230);
+  --surface: oklch(19.2% 0.007 230);
+  --sunken: oklch(100% 0 0 / 0.05);
+  --line: oklch(100% 0 0 / 0.09);
+  --text: oklch(94% 0.004 220);
+  --muted: oklch(68% 0.01 225);
+  --accent: oklch(79% 0.115 183);
+  --accent-hover: oklch(84% 0.11 183);
+  --accent-text: oklch(16% 0.03 200);
   --mono: 'Commit Mono', ui-monospace, Menlo, monospace;
 }
 * { box-sizing: border-box; }
@@ -37,7 +38,7 @@ code, kbd { font-family: var(--mono); font-size: 0.9em; }
 code { background: var(--sunken); padding: 1px 5px; border-radius: 4px; }
 .wrap { max-width: 1120px; margin: 0 auto; padding: 0 24px; }
 
-header.top { border-bottom: 1px solid var(--line); background: var(--surface); }
+header.top { border-bottom: 1px solid var(--line); background: oklch(13.6% 0.006 230); }
 header.top .wrap { display: flex; align-items: center; gap: 24px; height: 60px; }
 .brand { display: flex; align-items: center; gap: 10px; font-weight: 650; font-size: 18px; color: var(--text); text-decoration: none; }
 .brand img { width: 28px; height: 28px; }
@@ -58,7 +59,7 @@ h1 { font-size: 44px; line-height: 1.1; letter-spacing: -0.02em; margin: 0; font
 .meta { font-size: 14px; color: var(--muted); margin: 4px 0 0; }
 .meta a { color: var(--muted); }
 
-.shot { display: block; width: 100%; height: auto; border: 1px solid var(--line); border-radius: 10px; background: var(--surface); box-shadow: 0 2px 8px rgba(0, 0, 0, 0.06); }
+.shot { display: block; width: 100%; height: auto; border: 1px solid var(--line); border-radius: 10px; background: var(--surface); box-shadow: 0 2px 8px rgba(0, 0, 0, 0.3); }
 
 section { padding: 56px 0; border-top: 1px solid var(--line); }
 section:first-of-type { border-top: 0; }
@@ -68,7 +69,7 @@ h3 { font-size: 18px; margin: 0 0 6px; }
 .feature p { margin: 0; color: var(--muted); }
 .feature .shot { max-height: 460px; object-fit: cover; object-position: top left; }
 .feature .shot.dialog { width: auto; max-width: 100%; max-height: none; justify-self: center; }
-.feature .shot.narrow { width: auto; max-width: 296px; justify-self: center; }
+.feature .shot.narrow { width: auto; max-width: 264px; justify-self: center; }
 
 ol.steps { padding-left: 1.3em; margin: 16px 0 0; display: grid; gap: 14px; max-width: 760px; }
 ol.steps li { padding-left: 6px; }
@@ -85,7 +86,7 @@ footer { border-top: 1px solid var(--line); padding: 28px 0 48px; color: var(--m
 footer .wrap { display: flex; justify-content: space-between; gap: 16px; flex-wrap: wrap; }
 
 dialog { border: 1px solid var(--line); border-radius: 10px; padding: 20px 22px; max-width: 360px; color: var(--text); background: var(--surface); box-shadow: 0 2px 8px rgba(0, 0, 0, 0.1); }
-dialog::backdrop { background: rgba(20, 30, 35, 0.35); }
+dialog::backdrop { background: rgba(0, 0, 0, 0.6); }
 dialog header { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 8px; }
 dialog h2 { font-size: 18px; margin: 0; display: flex; align-items: center; gap: 10px; }
 dialog p { margin: 8px 0 0; }
@@ -143,7 +144,7 @@ dialog p { margin: 8px 0 0; }
         <h3>One switch per server</h3>
         <p>Every server you add sits in the rail with a switch. What is on is exactly what the next run gets, nothing from your global Claude config leaks in. Group servers into sets and flip a whole set at once.</p>
       </div>
-      <img class="shot narrow" src="shots/rail.png" width="296" height="420" loading="lazy" alt="The rail of servers with switches: filesystem on, the rest off, pagerduty and sentry grouped into an Incident set.">
+      <img class="shot narrow" src="shots/rail.png" width="264" height="400" loading="lazy" alt="The rail of servers with switches: filesystem on, the rest off, pagerduty and sentry grouped into an Incident set.">
     </div>
 
     <div class="feature">
@@ -151,7 +152,7 @@ dialog p { margin: 8px 0 0; }
         <h3>See what a server gives the model</h3>
         <p>Open any server to read its tools, prompts, resources and instructions before you let Claude near it. Filter a long tool list down to what matters.</p>
       </div>
-      <img class="shot dialog" src="shots/tools-dialog.png" width="679" height="600" loading="lazy" alt="The tools list for the filesystem server, sixteen tools with their descriptions and parameter counts.">
+      <img class="shot dialog" src="shots/tools-dialog.png" width="680" height="600" loading="lazy" alt="The tools list for the filesystem server, sixteen tools with their descriptions and parameter counts.">
     </div>
 
     <div class="feature">
@@ -159,7 +160,7 @@ dialog p { margin: 8px 0 0; }
         <h3>Connect anything</h3>
         <p>Remote servers sign in with OAuth when they allow it. When they do not, paste an API key in whatever header the server expects, or use your own OAuth app. Keys stay on your Mac and are never shown back.</p>
       </div>
-      <img class="shot dialog" src="shots/connect-dialog.png" width="559" height="485" loading="lazy" alt="The Connect dialog for PagerDuty, offering an API key sent as Authorization: Token token=, with your own OAuth app as an alternative.">
+      <img class="shot dialog" src="shots/connect-dialog.png" width="560" height="486" loading="lazy" alt="The Connect dialog for PagerDuty, offering an API key sent as Authorization: Token token=, with your own OAuth app as an alternative.">
     </div>
 
     <div class="feature">
@@ -167,7 +168,7 @@ dialog p { margin: 8px 0 0; }
         <h3>Trace every run</h3>
         <p>Each answer ends with a waterfall: start-up, every model call with tokens and time to first token, every tool call, subagents nested. Download it as OTLP JSON or send it to your own collector.</p>
       </div>
-      <img class="shot dialog" src="shots/waterfall.png" width="638" height="589" loading="lazy" alt="A waterfall of one run: start and connect, three model calls and three filesystem tool calls, with the details of a model call open below.">
+      <img class="shot dialog" src="shots/waterfall.png" width="672" height="589" loading="lazy" alt="A waterfall of one run: start and connect, three model calls and three filesystem tool calls, with the details of a model call open below.">
     </div>
   </section>
 
