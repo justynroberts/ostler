@@ -157,7 +157,7 @@ export function SettingsDialog({ open, settings, onClose, onSave, otlp, onSaveOt
                   spellCheck={false}
                 />
                 <p className="hint">
-                  One per line. Saved values show as (saved) and stay on this Mac; leave them as they are to keep them. They are not in
+                  One per line. Saved values show as (saved) and stay on this computer; leave them as they are to keep them. They are not in
                   the setup export.
                 </p>
               </div>
@@ -235,8 +235,8 @@ export function SettingsDialog({ open, settings, onClose, onSave, otlp, onSaveOt
               />
             </div>
             <p className="hint">
-              The file holds any tokens you typed into headers or env vars, so treat it like a password. Sign-ins are left out and
-              are asked for again.
+              Keys, tokens and sign-ins stay on this computer: secret env vars and headers are written as (saved) and asked for
+              again after an import elsewhere. Everything else comes across as it is.
             </p>
             {problem && <p role="alert" className="mt-2 text-sm text-danger">{problem}</p>}
             {pending && (

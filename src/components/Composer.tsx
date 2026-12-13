@@ -2,7 +2,7 @@ import { forwardRef, useEffect, useImperativeHandle, useRef, useState } from 're
 import { Plus, Send, Square } from 'iconoir-react';
 
 // Aliases claude resolves to the latest model of each family.
-const MODELS = ['fable', 'opus', 'sonnet', 'haiku'];
+export const MODELS = ['fable', 'opus', 'sonnet', 'haiku'];
 
 interface Props {
   enabled: string[];

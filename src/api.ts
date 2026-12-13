@@ -73,6 +73,8 @@ export interface ChatRequest {
   prompt: string;
   sessionId?: string;
   enabled: string[];
+  /** Overrides for this run only (Compare uses it to give each side its model). */
+  settings?: { model?: string };
 }
 
 /** Adds a message to a run that is still working. Throws if it has already finished. */

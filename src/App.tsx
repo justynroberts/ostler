@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { ChatPlusIn, Settings as SettingsIcon, SidebarExpand, WarningTriangle } from 'iconoir-react';
+import { ChatPlusIn, Download, Settings as SettingsIcon, SidebarExpand, ViewColumns2, WarningTriangle } from 'iconoir-react';
 import * as api from './api';
 import { ordered, type AppState, type Item, type McpConfig, type McpServer, type OtlpSettings, type Session, type Settings } from './types';
 import { Rail } from './components/Rail';
@@ -9,7 +9,11 @@ import { createTraceBuilder, toOtlp, type Trace } from './trace';
 import { Transcript } from './components/Transcript';
 import { ToolsDialog } from './components/ToolsDialog';
 import { ConnectDialog } from './components/ConnectDialog';
+import { UpdateBar } from './components/UpdateBar';
+import { CompareDialog } from './components/CompareDialog';
+import { sessionMarkdown } from './exportMarkdown';
 import { Composer, type ComposerHandle } from './components/Composer';
+import { ALT, ALT_KEY, SHIFT_ALT_KEY } from './platform';
 
 const SESSIONS_KEY = 'ostler.sessions';
 
@@ -67,6 +71,10 @@ export function App() {
     else setRailOpen(true);
   }, [setHidden]);
   const [toolsFor, setToolsFor] = useState<McpServer | null>(null);
+  // The trace of the run in progress, redrawn as events arrive; the open state carries over to the final row.
+  const [liveTrace, setLiveTrace] = useState<Trace | null>(null);
+  const liveOpenRef = useRef(false);
+  const [comparing, setComparing] = useState(false);
   const [toolCounts, setToolCounts] = useState<Record<string, number>>({});
   const [seenTools, setSeenTools] = useState<string[]>([]);
   const noteCount = useCallback((name: string, count: number) => setToolCounts((c) => ({ ...c, [name]: count })), []);
@@ -250,9 +258,17 @@ export function App() {
     abortRef.current = controller;
     let gotResult = false;
     const tracer = createTraceBuilder();
+    liveOpenRef.current = false;
+    let lastLive = 0;
 
     const onEvent = (ev: Record<string, any>) => {
       tracer.add(ev);
+      // Redraw the live waterfall a few times a second, not on every token.
+      const now = Date.now();
+      if (now - lastLive > 300) {
+        lastLive = now;
+        setLiveTrace(tracer.build());
+      }
       switch (ev.type) {
         case 'ostler_start':
           if (ev.runId) runRef.current = { runId: ev.runId, sid };
@@ -337,8 +353,9 @@ export function App() {
       else push({ kind: 'error', text: (err as Error).message });
     } finally {
       const trace = tracer.build();
+      setLiveTrace(null);
       if (trace) {
-        push({ kind: 'trace', trace });
+        push({ kind: 'trace', trace, ...(liveOpenRef.current ? { open: true } : {}) });
         if (state.otlp.auto && state.otlp.endpoint) {
           sendTrace(trace).catch((e) => setNotice(`The trace was not sent to the collector. ${(e as Error).message}`));
         }
@@ -394,119 +411,149 @@ export function App() {
   const enabledNames = servers.filter((s) => s.enabled).map((s) => s.name);
 
   return (
-    <div className="flex h-[100dvh]">
-      <div className={`${railOpen ? 'fixed inset-0 z-20 flex' : 'hidden'} ${railHidden ? '' : 'md:static md:flex md:w-[264px] md:shrink-0'}`}>
-        <div className="relative h-full w-full">
-          {state ? (
-            <Rail
-              servers={servers}
-              status={status}
-              claudeVersion={state.claude.version}
-              onToggle={toggle}
-              onToggleSet={toggleSet}
-              onTools={setToolsFor}
-              toolCounts={toolCounts}
-              needsAuth={needsAuth}
-              onSignIn={signIn}
-              onAllOff={allOff}
-              onAdd={() => setDialog({ editing: null })}
-              onEdit={(server) => setDialog({ editing: server })}
-              onRemove={(id) => commitServers(servers.filter((s) => s.id !== id))}
-              onHide={hideRail}
+    <div className="flex h-[100dvh] flex-col">
+      <UpdateBar arch={state?.arch} />
+      <div className="flex min-h-0 flex-1">
+        <div className={`${railOpen ? 'fixed inset-0 z-20 flex' : 'hidden'} ${railHidden ? '' : 'md:static md:flex md:w-[264px] md:shrink-0'}`}>
+          <div className="relative h-full w-full">
+            {state ? (
+              <Rail
+                servers={servers}
+                status={status}
+                claudeVersion={state.claude.version}
+                onToggle={toggle}
+                onToggleSet={toggleSet}
+                onTools={setToolsFor}
+                toolCounts={toolCounts}
+                needsAuth={needsAuth}
+                onSignIn={signIn}
+                onAllOff={allOff}
+                onAdd={() => setDialog({ editing: null })}
+                onEdit={(server) => setDialog({ editing: server })}
+                onRemove={(id) => commitServers(servers.filter((s) => s.id !== id))}
+                onHide={hideRail}
+              />
+            ) : (
+              <div className="working h-full border-r border-line bg-rail" aria-busy="true" aria-label="Loading servers" />
+            )}
+          </div>
+        </div>
+
+        <main className="flex min-w-0 flex-1 flex-col bg-bg">
+          <header className="flex h-12 shrink-0 items-center gap-2 border-b border-line px-4 md:px-6">
+            <button className={`btn ${railHidden ? '' : 'md:hidden'}`} onClick={showRail} title={`Show the server list (${ALT} B)`}>
+              <SidebarExpand width={16} height={16} strokeWidth={1.8} aria-hidden />
+              Servers
+              <span className="tabular-nums text-muted">{enabledNames.length}</span>
+            </button>
+            <label htmlFor="session" className="sr-only">Session</label>
+            <select
+              id="session"
+              className="min-w-0 flex-1 truncate bg-transparent py-1 font-medium"
+              value={activeId}
+              disabled={running}
+              onChange={(e) => {
+                setActiveId(e.target.value);
+                setStatus({});
+              }}
+            >
+              <option value="">New session</option>
+              {sessions.map((s) => (
+                <option key={s.id} value={s.id}>{s.title}</option>
+              ))}
+            </select>
+            <button
+              className="icon-btn"
+              disabled={!state}
+              aria-label="Compare two setups side by side"
+              title="Compare two setups side by side"
+              onClick={() => setComparing(true)}
+            >
+              <ViewColumns2 width={18} height={18} strokeWidth={1.7} aria-hidden />
+            </button>
+            <button
+              className="icon-btn"
+              disabled={!active?.items.length}
+              aria-label="Export this session as Markdown"
+              title="Export this session as Markdown"
+              onClick={() => {
+                if (!active) return;
+                const blob = new Blob([sessionMarkdown(active.title, active.items)], { type: 'text/markdown' });
+                const link = document.createElement('a');
+                link.href = URL.createObjectURL(blob);
+                link.download = `ostler-${active.title.replace(/[^a-z0-9]+/gi, '-').replace(/^-|-$/g, '').slice(0, 48).toLowerCase() || 'session'}.md`;
+                link.click();
+                setTimeout(() => URL.revokeObjectURL(link.href), 1000);
+              }}
+            >
+              <Download width={18} height={18} strokeWidth={1.7} aria-hidden />
+            </button>
+            <button className="btn" onClick={newSession} disabled={running || !active} title={`${ALT} N`}>
+              <ChatPlusIn width={16} height={16} strokeWidth={1.8} aria-hidden />
+              <span className="hidden sm:inline">New session</span>
+            </button>
+            <button className="icon-btn" onClick={() => setSettingsOpen(true)} aria-label="Run settings">
+              <SettingsIcon width={20} height={20} strokeWidth={1.6} aria-hidden />
+            </button>
+          </header>
+
+          {(notice || (state && !state.claude.version)) && (
+            <p role="alert" className="flex items-start gap-2 border-b border-line px-5 py-2 text-sm text-danger md:px-8">
+              <WarningTriangle width={16} height={16} strokeWidth={1.8} className="mt-0.5 shrink-0" aria-hidden />
+              {notice || `Could not run "${state?.claude.bin}". Install Claude Code or start Ostler with CLAUDE_BIN set to its full path.`}
+            </p>
+          )}
+
+          {active && active.items.length ? (
+            <Transcript
+              items={active.items}
+              draft={draft}
+              running={running}
+              collector={!!state?.otlp.endpoint}
+              onSendTrace={sendTrace}
+              liveTrace={liveTrace}
+              onLiveOpen={(open) => (liveOpenRef.current = open)}
             />
           ) : (
-            <div className="working h-full border-r border-line bg-rail" aria-busy="true" aria-label="Loading servers" />
-          )}
-        </div>
-      </div>
-
-      <main className="flex min-w-0 flex-1 flex-col bg-bg">
-        <header className="flex h-12 shrink-0 items-center gap-2 border-b border-line px-4 md:px-6">
-          <button className={`btn ${railHidden ? '' : 'md:hidden'}`} onClick={showRail} title="Show the server list (Option B)">
-            <SidebarExpand width={16} height={16} strokeWidth={1.8} aria-hidden />
-            Servers
-            <span className="tabular-nums text-muted">{enabledNames.length}</span>
-          </button>
-          <label htmlFor="session" className="sr-only">Session</label>
-          <select
-            id="session"
-            className="min-w-0 flex-1 truncate bg-transparent py-1 font-medium"
-            value={activeId}
-            disabled={running}
-            onChange={(e) => {
-              setActiveId(e.target.value);
-              setStatus({});
-            }}
-          >
-            <option value="">New session</option>
-            {sessions.map((s) => (
-              <option key={s.id} value={s.id}>{s.title}</option>
-            ))}
-          </select>
-          <button className="btn" onClick={newSession} disabled={running || !active} title="Option N">
-            <ChatPlusIn width={16} height={16} strokeWidth={1.8} aria-hidden />
-            <span className="hidden sm:inline">New session</span>
-          </button>
-          <button className="icon-btn" onClick={() => setSettingsOpen(true)} aria-label="Run settings">
-            <SettingsIcon width={20} height={20} strokeWidth={1.6} aria-hidden />
-          </button>
-        </header>
-
-        {(notice || (state && !state.claude.version)) && (
-          <p role="alert" className="flex items-start gap-2 border-b border-line px-5 py-2 text-sm text-danger md:px-8">
-            <WarningTriangle width={16} height={16} strokeWidth={1.8} className="mt-0.5 shrink-0" aria-hidden />
-            {notice || `Could not run "${state?.claude.bin}". Install Claude Code or start Ostler with CLAUDE_BIN set to its full path.`}
-          </p>
-        )}
-
-        {active && active.items.length ? (
-          <Transcript
-            items={active.items}
-            draft={draft}
-            running={running}
-            collector={!!state?.otlp.endpoint}
-            onSendTrace={sendTrace}
-          />
-        ) : (
-          <div className="min-h-0 flex-1 overflow-y-auto px-5 py-12 md:px-10">
-            <div className="mx-auto max-w-[80ch]">
-              <h2 className="text-lg font-semibold tracking-tight">Pick your servers, then ask</h2>
-              <p className="mt-2 text-muted">
-                Every message runs <code className="font-mono text-sm">claude -p</code> with exactly the servers switched on in the
-                rail. Your global MCP config is ignored, so what you see here is what the model had.
-              </p>
-              <dl className="mt-6 grid grid-cols-[auto_1fr] items-center gap-x-4 gap-y-2 text-sm">
-                <dt><span className="kbd">⌥1</span> to <span className="kbd">⌥9</span></dt>
-                <dd className="text-muted">Switch a server on or off</dd>
-                <dt><span className="kbd">⇧⌥1</span> to <span className="kbd">⇧⌥9</span></dt>
-                <dd className="text-muted">Switch a whole set on or off</dd>
-                <dt><span className="kbd">⌥0</span></dt>
-                <dd className="text-muted">Switch every server off</dd>
-                <dt><span className="kbd">⌥B</span></dt>
-                <dd className="text-muted">Hide or show the server list</dd>
-                <dt><span className="kbd">⌥N</span></dt>
-                <dd className="text-muted">Start a new session</dd>
-                <dt><span className="kbd">Esc</span></dt>
-                <dd className="text-muted">Stop the current run</dd>
-              </dl>
+            <div className="min-h-0 flex-1 overflow-y-auto px-5 py-12 md:px-10">
+              <div className="mx-auto max-w-[80ch]">
+                <h2 className="text-lg font-semibold tracking-tight">Pick your servers, then ask</h2>
+                <p className="mt-2 text-muted">
+                  Every message runs <code className="font-mono text-sm">claude -p</code> with exactly the servers switched on in the
+                  rail. Your global MCP config is ignored, so what you see here is what the model had.
+                </p>
+                <dl className="mt-6 grid grid-cols-[auto_1fr] items-center gap-x-4 gap-y-2 text-sm">
+                  <dt><span className="kbd">{ALT_KEY}1</span> to <span className="kbd">{ALT_KEY}9</span></dt>
+                  <dd className="text-muted">Switch a server on or off</dd>
+                  <dt><span className="kbd">{SHIFT_ALT_KEY}1</span> to <span className="kbd">{SHIFT_ALT_KEY}9</span></dt>
+                  <dd className="text-muted">Switch a whole set on or off</dd>
+                  <dt><span className="kbd">{ALT_KEY}0</span></dt>
+                  <dd className="text-muted">Switch every server off</dd>
+                  <dt><span className="kbd">{ALT_KEY}B</span></dt>
+                  <dd className="text-muted">Hide or show the server list</dd>
+                  <dt><span className="kbd">{ALT_KEY}N</span></dt>
+                  <dd className="text-muted">Start a new session</dd>
+                  <dt><span className="kbd">Esc</span></dt>
+                  <dd className="text-muted">Stop the current run</dd>
+                </dl>
+              </div>
             </div>
-          </div>
-        )}
+          )}
 
-        <Composer
-          ref={composer}
-          enabled={enabledNames}
-          builtins={state?.settings.builtins ?? true}
-          running={running}
-          disabled={!state}
-          onSend={send}
-          onAdd={addToRun}
-          model={state?.settings.model ?? ''}
-          onModel={setModel}
-          onStop={stop}
-        />
-      </main>
-
+          <Composer
+            ref={composer}
+            enabled={enabledNames}
+            builtins={state?.settings.builtins ?? true}
+            running={running}
+            disabled={!state}
+            onSend={send}
+            onAdd={addToRun}
+            model={state?.settings.model ?? ''}
+            onModel={setModel}
+            onStop={stop}
+          />
+        </main>
+      </div>
       <AddDialog
         open={!!dialog}
         editing={dialog?.editing ?? null}
@@ -526,21 +573,32 @@ export function App() {
       />
       <ConnectDialog server={connectFor} onClose={() => setConnectId(null)} onServers={takeServers} />
       {state && (
-        <SettingsDialog
-          open={settingsOpen}
-          settings={state.settings}
-          onClose={() => setSettingsOpen(false)}
-          onSave={saveSettings}
-          otlp={state.otlp}
-          onSaveOtlp={saveOtlp}
-          servers={servers}
-          home={state.home}
-          onImport={(next, settings) => {
-            commitServers(next);
-            if (settings) saveSettings(settings);
-            setStatus({});
-          }}
-        />
+        <>
+          <CompareDialog
+            open={comparing}
+            servers={servers}
+            model={state.settings.model}
+            enabled={enabledNames}
+            onClose={() => setComparing(false)}
+            onSendTrace={sendTrace}
+            collector={!!state.otlp.endpoint}
+          />
+          <SettingsDialog
+            open={settingsOpen}
+            settings={state.settings}
+            onClose={() => setSettingsOpen(false)}
+            onSave={saveSettings}
+            otlp={state.otlp}
+            onSaveOtlp={saveOtlp}
+            servers={servers}
+            home={state.home}
+            onImport={(next, settings) => {
+              commitServers(next);
+              if (settings) saveSettings(settings);
+              setStatus({});
+            }}
+          />
+        </>
       )}
     </div>
   );

@@ -53,9 +53,11 @@ interface Props {
   /** True when a collector is set up, so sending is possible. */
   collector: boolean;
   onSend: (trace: Trace) => Promise<void>;
+  /** The run is still going: the trace grows, and exporting waits until it ends. */
+  live?: boolean;
 }
 
-export function Waterfall({ trace, collector, onSend }: Props) {
+export function Waterfall({ trace, collector, onSend, live }: Props) {
   const list = useMemo(() => rows(trace), [trace]);
   const [selected, setSelected] = useState<string | null>(null);
   const [sendState, setSendState] = useState<{ busy: boolean; text: string; error: boolean }>({ busy: false, text: '', error: false });
@@ -153,7 +155,7 @@ export function Waterfall({ trace, collector, onSend }: Props) {
         </div>
       )}
 
-      <div className="flex flex-wrap items-center gap-2">
+      {!live && <div className="flex flex-wrap items-center gap-2">
         <button type="button" className="btn" onClick={download}>
           <Download width={16} height={16} strokeWidth={1.8} aria-hidden />
           Download OTLP JSON
@@ -174,21 +176,30 @@ export function Waterfall({ trace, collector, onSend }: Props) {
           </span>
         )}
         {!collector && !sendState.text && <span className="text-xs text-muted">Set a collector under Run settings to send.</span>}
-      </div>
+      </div>}
     </div>
   );
 }
 
 /** The collapsed row in the transcript; opens to the waterfall. */
-export function TraceRow(props: Props) {
-  const [open, setOpen] = useState(false);
+export function TraceRow(props: Props & { defaultOpen?: boolean; onOpenChange?: (open: boolean) => void }) {
+  const { defaultOpen, onOpenChange, ...rest } = props;
+  const [open, setOpen] = useState(!!defaultOpen);
   return (
-    <details className="rounded-control border border-line" onToggle={(e) => setOpen(e.currentTarget.open)}>
+    <details
+      className="rounded-control border border-line"
+      open={defaultOpen}
+      onToggle={(e) => {
+        setOpen(e.currentTarget.open);
+        onOpenChange?.(e.currentTarget.open);
+      }}
+    >
       <summary className="flex min-h-[36px] cursor-pointer list-none items-center gap-2 px-3 text-sm">
         <span className="font-medium">Waterfall</span>
-        <span className="min-w-0 flex-1 truncate text-xs tabular-nums text-muted">{summarise(props.trace)}</span>
+        {rest.live && <span className="font-mono text-[0.6875rem] text-accent">live</span>}
+        <span className="min-w-0 flex-1 truncate text-xs tabular-nums text-muted">{summarise(rest.trace)}</span>
       </summary>
-      {open && <Waterfall {...props} />}
+      {open && <Waterfall {...rest} />}
     </details>
   );
 }

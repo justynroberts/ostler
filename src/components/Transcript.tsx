@@ -64,9 +64,12 @@ interface TranscriptProps {
   running: boolean;
   collector: boolean;
   onSendTrace: (trace: Trace) => Promise<void>;
+  /** The run in progress as a trace, while it runs. */
+  liveTrace?: Trace | null;
+  onLiveOpen?: (open: boolean) => void;
 }
 
-export function Transcript({ items, draft, running, collector, onSendTrace }: TranscriptProps) {
+export function Transcript({ items, draft, running, collector, onSendTrace, liveTrace, onLiveOpen }: TranscriptProps) {
   const endRef = useRef<HTMLDivElement>(null);
   const boxRef = useRef<HTMLDivElement>(null);
   const stick = useRef(true);
@@ -103,7 +106,7 @@ export function Transcript({ items, draft, running, collector, onSendTrace }: Tr
             case 'tool':
               return <ToolRow key={i} item={item} running={running} joined={items[i - 1]?.kind === 'tool'} />;
             case 'trace':
-              return <TraceRow key={i} trace={item.trace} collector={collector} onSend={onSendTrace} />;
+              return <TraceRow key={i} trace={item.trace} collector={collector} onSend={onSendTrace} defaultOpen={item.open} />;
             case 'error':
               return (
                 <p key={i} role="alert" className="flex items-start gap-2 whitespace-pre-wrap text-sm text-danger">
@@ -132,6 +135,7 @@ export function Transcript({ items, draft, running, collector, onSendTrace }: Tr
           </div>
         )}
         {running && !draft && <p className="working text-sm text-muted">Working</p>}
+        {running && liveTrace && <TraceRow key="live" trace={liveTrace} collector={false} onSend={onSendTrace} live onOpenChange={onLiveOpen} />}
         <div ref={endRef} />
       </div>
     </div>

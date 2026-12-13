@@ -57,6 +57,8 @@ export interface AppState {
   otlp: OtlpSettings;
   claude: { bin: string; version: string | null };
   home: string;
+  /** The backend's CPU architecture, e.g. arm64 or x64, to pick the right download. */
+  arch?: string;
 }
 
 export interface FoundServer {
@@ -71,7 +73,7 @@ export type Item =
   | { kind: 'tool'; id: string; name: string; input: unknown; result?: string; isError?: boolean }
   | { kind: 'meta'; note?: string; costUsd?: number; ms?: number; turns?: number }
   | { kind: 'error'; text: string }
-  | { kind: 'trace'; trace: Trace };
+  | { kind: 'trace'; trace: Trace; open?: boolean };
 
 export interface Session {
   id: string;

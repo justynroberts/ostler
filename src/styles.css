@@ -18,8 +18,8 @@
   --color-sunken: oklch(100% 0 0 / 0.045);
   --color-hover: oklch(100% 0 0 / 0.06);
   --color-text: oklch(94% 0.004 220);
-  --color-muted: oklch(66% 0.01 225);
-  --color-faint: oklch(48% 0.01 225);
+  --color-muted: oklch(73% 0.01 225);
+  --color-faint: oklch(62% 0.01 225); /* 5:1 or better on every background */
   --color-line: oklch(100% 0 0 / 0.085);
   --color-line-strong: oklch(100% 0 0 / 0.14);
   --color-accent: oklch(79% 0.115 183); /* deep-tide, lit */
@@ -89,6 +89,9 @@ body {
   .icon-btn {
     @apply inline-flex h-8 w-8 items-center justify-center rounded-control text-muted;
     transition: background-color 120ms ease-out, color 120ms ease-out;
+  }
+  .icon-btn:disabled {
+    @apply cursor-not-allowed opacity-40;
   }
   .field {
     @apply w-full rounded-control border border-line px-3 py-2 text-sm text-text placeholder:text-faint;

@@ -6,11 +6,13 @@ import fs from 'node:fs';
 import fsp from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
-import { spawn, execFile } from 'node:child_process';
+import { spawn as nodeSpawn } from 'node:child_process';
+import { spawn, execFile, desktopConfigPath, killTree } from './spawn.mjs';
 import { randomUUID } from 'node:crypto';
 import { fileURLToPath } from 'node:url';
 import { inspect } from './mcp.mjs';
 import { begin, finish, refreshIfNeeded, keyAuth } from './oauth.mjs';
+import { maskConfig, restoreConfig } from './secrets.mjs';
 import { DEFAULT_OTLP, cleanOtlp, publicOtlp, sendTraces } from './otlp.mjs';
 import { buildArgs, buildMcpConfig, extractServers, isValidName, mapRegistry, runTracker, userMessage } from './claude.mjs';
 
@@ -125,17 +127,17 @@ function cleanServers(list, existing = []) {
     if (seen.has(s.name)) throw new Error(`Two servers are called "${s.name}"`);
     seen.add(s.name);
     const id = String(s.id || s.name);
-    const config = s.config || {};
     const group = typeof s.group === 'string' ? s.group.trim().slice(0, 40) : '';
     const old = before.get(id);
+    const config = restoreConfig(s.config || {}, old?.config);
     const auth = old?.auth && old.config?.url === config.url ? old.auth : null;
     return { id, name: s.name, enabled: !!s.enabled, config, ...(group ? { group } : {}), ...(auth ? { auth } : {}) };
   });
 }
 
-/** What the browser is allowed to see: everything except the tokens themselves. */
+/** What the browser is allowed to see: no tokens, and secret env vars and headers as "(saved)". */
 const publicServers = (servers) =>
-  servers.map(({ auth, ...rest }) => ({ ...rest, ...(auth ? { signedIn: true, authKind: auth.kind === 'header' ? 'key' : 'oauth', ...(auth.kind === 'header' ? { authHeader: auth.header } : {}) } : {}) }));
+  servers.map(({ auth, ...rest }) => ({ ...rest, config: maskConfig(rest.config), ...(auth ? { signedIn: true, authKind: auth.kind === 'header' ? 'key' : 'oauth', ...(auth.kind === 'header' ? { authHeader: auth.header } : {}) } : {}) }));
 
 /** The config to actually connect with: refreshes a stale token and adds it as a header. */
 async function withAuth(state, target) {
@@ -173,7 +175,7 @@ async function discover(cwd) {
   const files = [
     [path.join(home, '.claude.json'), 'Claude Code'],
     [path.join(cwd || home, '.mcp.json'), 'Project .mcp.json'],
-    [path.join(home, 'Library', 'Application Support', 'Claude', 'claude_desktop_config.json'), 'Claude Desktop'],
+    [desktopConfigPath(home), 'Claude Desktop'],
   ];
   const found = [];
   for (const [file, label] of files) {
@@ -337,7 +339,7 @@ async function chat(req, res) {
 
   // Stop button or closed tab: end the run.
   res.on('close', () => {
-    if (!finished) child.kill('SIGTERM');
+    if (!finished) killTree(child, 'SIGTERM');
   });
 }
 
@@ -387,6 +389,7 @@ const server = http.createServer(async (req, res) => {
         otlp: publicOtlp(state.otlp),
         claude: { bin: CLAUDE_BIN, version: await claudeVersion() },
         home: os.homedir(),
+        arch: process.arch,
       });
     }
     if (url.pathname === '/api/servers' && req.method === 'PUT') {
@@ -543,6 +546,6 @@ server.listen(PORT, HOST, () => {
   console.log(`Servers and settings live in ${STATE_FILE}`);
   if (process.argv.includes('--open')) {
     const opener = process.platform === 'darwin' ? 'open' : process.platform === 'win32' ? 'start' : 'xdg-open';
-    spawn(opener, [address], { stdio: 'ignore', detached: true, shell: process.platform === 'win32' }).on('error', () => {});
+    nodeSpawn(opener, [address], { stdio: 'ignore', detached: true, shell: process.platform === 'win32' }).on('error', () => {});
   }
 });
