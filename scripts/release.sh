@@ -191,8 +191,10 @@ done
 # Windows and Linux are built here too, unsigned: there is no Windows certificate, and Linux
 # AppImages are not signed by convention. The site says so next to the links.
 step "Building for Windows and Linux"
-npx electron-builder --win nsis --x64 --linux AppImage --x64 --arm64 --publish never 2>&1 \
-  | grep -v "duplicate dependency references" | sed 's/^/  /'
+# Separate runs: electron-builder applies --x64/--arm64 to every platform in one command, which
+# would make the Windows installer carry both architectures at twice the size.
+npx electron-builder --win nsis --x64 --publish never 2>&1 | grep -v "duplicate dependency references" | sed 's/^/  /'
+npx electron-builder --linux AppImage --x64 --arm64 --publish never 2>&1 | grep -v "duplicate dependency references" | sed 's/^/  /'
 OTHERS=("$OUT/Ostler-$VERSION-setup-x64.exe" "$OUT/Ostler-$VERSION-x86_64.AppImage" "$OUT/Ostler-$VERSION-arm64.AppImage")
 for F in "${OTHERS[@]}"; do [ -f "$F" ] || die "$F was not produced"; done
 
